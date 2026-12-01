@@ -6,6 +6,17 @@ One is a browser tool. It plays any sound the way a Team Fortress 2 player's voi
 
 The other, beside the tool, is a record of how the Source engine's voice path works, with each part marked as **read** (from the game's or Steam's own files), **measured** (in recordings of the game), **inferred** or **guessed**: [docs/FINDINGS.md](docs/FINDINGS.md). Where something is planned and not there, the documents say **not built yet**.
 
+<p align="center">
+  <a href="https://neb882.github.io/source-VOIP-converter7/"><img src="docs/images/page.png" width="720" alt="The page: a source file, the five presets with the voice path's stages under them, and a render with its waveform and loudness table"></a>
+</p>
+
+| | |
+| --- | --- |
+| <img src="docs/images/spectrogram.jpg" width="400" alt="The spectrogram view of a render, with the strip under it that marks which stretches the sender sent"> | <img src="docs/images/live.png" width="400" alt="The live monitor: microphone and output menus, what is being sent, the codec's mode and rate, and the chain's delay"> |
+| The spectrogram of the same render. The strip under it marks what the sender sent. | **Live**: your microphone through the voice path as you speak. |
+
+The pictures show the page on the Modern preset with a 32-second cut of the public test signal (`tests/testsignal/`: noise bursts, then a sweep), and Live on a browser's test microphone.
+
 ## Use it
 
 The page has four steps.
