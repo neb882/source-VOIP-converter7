@@ -729,4 +729,41 @@ check('and its codec lane is the demo\'s frames', received.codecInfo.backend ===
       `${plainFiles.length} files`);
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 }
+// W3-31: the packet counts of a demo (tests/demovoice/packet-stats.mjs), on demos with known messages.
+console.log('\n[Demo] Counting packets, and nothing else');
+{
+  const stats = await import('./demovoice/packet-stats.mjs');
+  const [one, two] = stats.demoStats(parsed);
+  // Speaker 1: 10 frames, then 9 and the DTX frame with the end marker, frame 14 lost inside that message; then 10 at tick 400.
+  check('openings, later messages, gaps and silence records of synthetic.dem are its own', isDeepStrictEqual([one.openings, one.later, one.gaps, one.silences], [[10, 10], [10], [1], []])
+    && isDeepStrictEqual([two.openings, two.later], [[5, 5], []]), JSON.stringify([one, two]));
+  const packet = packets[0], frames = (seq, n) => Array.from({ length: n }, (_, i) => ({ seq: (seq + i) & 0xffff, data: packet }));
+  const at = (tick, records) => ({ tick, messages: [msg.voice(1, steamMessage('4503603922337793', [{ rate: 24000 }, ...records]))] });
+  // Three phrases: 8, 3, 3 and 1 frames, 2 lost before the third message across the 16-bit wrap, an end marker and its
+  // silence record; an opening that lost its end marker; one after it 0.6 s and more later.
+  const made = D.parse(demoFile([{ tick: 1, messages: [msg.voiceInit('steam')] },
+    at(100, [{ frames: frames(65525, 8) }]), at(104, [{ frames: frames(65533, 3) }]), at(108, [{ frames: frames(2, 3) }]), at(111, [{ frames: [...frames(5, 1), 'end'] }]), at(115, [{ silence: 1500 }]),
+    at(150, [{ frames: frames(0, 6) }]), at(154, [{ frames: frames(6, 2) }]), at(300, [{ frames: frames(8, 8) }])]));
+  const [m] = stats.demoStats(made);
+  check('a message after an end marker opens a phrase, and so does one long after a phrase that lost its marker', isDeepStrictEqual(m.openings, [8, 6, 8]) && isDeepStrictEqual(m.later, [3, 3, 1, 2]), JSON.stringify(m));
+  check('the ticks between messages, the silence record and the frames lost on the way are counted, past the wrap of the numbers', isDeepStrictEqual(m.gaps, [4, 4, 3, 4]) && isDeepStrictEqual(m.silences, [1500]) && m.lost === 2 && m.lossRuns === 1,
+    `${m.gaps.join(' ')}, ${m.lost} lost in ${m.lossRuns}`);
+  const all = stats.pool([one, m]);
+  check('speakers pooled add up', all.speakers === 2 && all.openings.length === 5 && all.later.length === 5 && all.lost === 2);
+  // The measure of order: the same messages are 0 from themselves, and shuffled ones are far from the sender's.
+  const model = stats.modelMessages({}, { seeds: 4 }), other = stats.modelMessages({}, { seeds: 8 }).slice(4), t = stats.triples(model);
+  const near = stats.distance(t, stats.triples(other)), far = stats.distance(t, stats.triples(other.map((v) => stats.shuffled(v))));
+  check('the order of the sender\'s messages is its own: another seed\'s is near, the same ones shuffled are far', stats.distance(t, t) === 0 && near < 0.1 && far > 0.2, `${near.toFixed(3)} and ${far.toFixed(3)}`);
+  const run = (...a) => execFileSync(process.execPath, [fileURLToPath(new URL('./demovoice/packet-stats.mjs', import.meta.url)), ...a], { encoding: 'utf8' });
+  const text = run(fileURLToPath(fixture), '--each', '--model') + run(fileURLToPath(fixture), '--json', '--each');
+  check('what the tool prints holds no SteamID, no server or player name and no file name', !/4503603922337|\d{15,}|Synthetic|synthetic|ctf_|\.dem/.test(text) && /4 openings, 1 later message/.test(text), text.split('\n')[1]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf2ve-stats-'));
+  try {
+    const bad = path.join(dir, 'someone.dem');
+    fs.writeFileSync(bad, 'not a demo');
+    const mixed = run(fileURLToPath(fixture), bad, '--each');
+    check('a file that is not a demo is counted as not read, without its name', /2 demos, 1 read/.test(mixed) && /Demo 2: not read/.test(mixed) && !mixed.includes('someone'), mixed.split('\n').find((l) => /Demo 2/.test(l)));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 console.log(`\n${passed} demo checks passed`);

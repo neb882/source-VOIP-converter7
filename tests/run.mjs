@@ -59,6 +59,7 @@ export const SUITES = [
   ['verify', 'engine', ['tests/verify.js']],
   ['steam', 'engine', ['tests/steam.verify.js']],
   ['render-channel', 'engine', ['tests/render-channel.verify.mjs']],
+  ['packets', 'engine', ['tests/packets.verify.mjs']],
   ['render-stream', 'render', ['tests/render-stream.verify.mjs']],
   ['stages', 'stages', ['tests/stages.verify.mjs']],
   ['browser', 'browser', ['tests/browser.verify.js']]
