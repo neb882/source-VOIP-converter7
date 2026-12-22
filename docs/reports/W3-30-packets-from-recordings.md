@@ -14,8 +14,9 @@
 
 ## What came out
 
-- **The packets are in a recording.** On Set D's sender take 96.5% of the frame edges are told right, and 98.6% in the
-  phrases the rule trusts (measured).
+- **The packets are in a recording.** On Set D's sender take 95 to 97% of the frame edges are told right, and 98.6% in the
+  phrases the rule trusts, where a guess by the sender model gives 68 to 69% (measured). The rule was chosen on that take. On
+  the second PC's take it is 74.1% and 99.3%: one long phrase was put a capture step late, and the rule does not trust it.
 - **One capture phase holds through each of nine recordings** (measured). The record had this for Set D alone.
 - **They do not settle which phrases start early.** The queue gives the right starts from the right packets. What is
   missing is when Steam closed each phrase, which falls in silence. Recovered packets beat random draws on two takes of
@@ -28,7 +29,8 @@
 - **Scoring by correlation.** The score then depended on where frames were cut, so two phases could not be compared.
 - **A second pass against a render made with the recovered packets.** About one edge in a hundred better on speech, worse on
   tones.
-- **Phrase starts that the sender's rule does not allow.** Set D went from 96.6% to 94.3% right.
+- **Phrase starts that the sender's rule does not allow.** Set D went from 96.6% to 94.3% right (by frame number within a phrase, before
+  the finding's shares were counted by place).
 - **Every phrase's full say in the phase.** A few tone phrases with very large scores outvoted the rest and gave wrong
   phases on five takes. Each phrase's say is now capped.
 

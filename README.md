@@ -123,7 +123,7 @@ The same document says what rests on one PC and what others had published before
 - **Equal to the game's own recordings:** Steam's sender rule (every verdict and message of the checked runs), the codec with the decoder and its resampler (all but 2 of 524,288 samples), and the receiver's gain (every sample, checked under `vaudio_celt`).
 - **Read from the game's files, not yet seen in a recording:** the fade at the end of the queue, and the voice's level with two speakers in place of headphones.
 - **Read from Windows's files, fitting one take:** the capture's conversion to 24 kHz. Steam's band edge on that take fits within 0.14 dB rms (measured once). It is not checked sample for sample (finding 28).
-- **Read, with six numbers fitted to recordings:** when Steam reads the microphone (finding 28). Those numbers are the owner's PC's. The packets of 21 other players in public match demos have the sizes the model gives, in nearly its order (measured, finding 34).
+- **Read, with six numbers fitted to recordings:** when Steam reads the microphone (finding 28). Those numbers are the owner's PC's. The packets of 20 other players in public match demos have the sizes the model gives, in its order as far as the counts can tell (measured, finding 34).
 - **Read, with two of its timings chosen:** jitter on the game's voice queue (finding 9).
 - **Not built yet:** Steam's own push-to-talk rules.
 

@@ -1924,17 +1924,21 @@ Measured 2026-12-22 (W3-30; `tests/packets/`). The recordings are private: only 
 
 **How.** The game leaves out one sample of every packet (finding 24). So at each packet's start the voice in a recording comes 1.088 samples earlier, at 48,000 Hz, against a render of the same source on the file's own timing. Steam's capture steps are 750 samples and its frames 480 at 24,000 Hz (finding 28), so after K steps a phrase has sent floor((2400 + 750 K) / 480) frames, and about a third of the frame edges can never be a packet's start. The method finds the one phase of the steps that fits the whole take, then the best packets of each phrase.
 
-**How well.** An edge between two frames that both could be measured is right when the method says rightly whether a packet starts there.
+**How well.** An edge between two frames that both could be measured is right when the method says rightly whether a packet starts there. About two thirds of the edges start no packet, so always saying "none" is right at 64 to 65% of them, and a random draw of the sender model on the right phase at 68 to 69%. The shares are to be read against that. At the edges where a packet can start, the method is right at 95% on Set D's sender take and a random draw at 49 to 51%. Edges are compared by place, within 60 samples at 24,000 Hz.
 
 | Take | Edges | Right | What it is |
 | --- | ---: | ---: | --- |
 | two renders of speech on the game's queue, noise added at -50 dBFS | 5,373 and 5,337 | 94.6% and 94.9% | the model's own takes, every packet known |
-| Set D, the sender's PC | 3,227 | 96.5% | held to the packets of the session's demo |
+| Set D, the sender's PC | 3,227 | 95.2 to 96.5% | held to the packets of the session's demo; edges that lie on no true edge count as wrong, 53 or 7 of them: 46 are of one phrase that sits at the limit of 60 samples, and two readers' placings fall on either side |
 | the same, the phrases the method trusts | 2,403 | 98.6% | 11 of 21 phrases |
-| Set D, the second PC | 3,843 | 87.8% | the same demo |
-| the same, the phrases the method trusts | 1,894 | 98.8% | 14 of 21 phrases |
+| Set D, the second PC | 3,848 | 74.1% | the same demo; 776 edges lie on no true edge, 754 of them in the phrase at 113.3 s, which the method put one capture step late and does not trust |
+| the same, the phrases the method trusts | 1,894 | 99.3% | 14 of 21 phrases |
 
-What it does not trust is steady tones and sweeps, whose sound fits many delays alike, and phrases the recording does not hold.
+The two limits that decide which phrases are trusted were chosen on these two recordings of Set D. So the trusted shares are not a test of that rule. On the model's two takes, which it was not chosen on, it trusts every phrase and separates nothing. No recording of real speech with known packets exists, so no share stands for one.
+
+What it does not trust is steady tones and sweeps, whose sound fits many delays alike, phrases the recording does not hold, and phrases it could not place.
+
+**Read a second time the same day,** by a reader with code of its own that shares nothing with the tool: the demo's decoded voice was found in both recordings and the delay of each frame measured. At true packet starts the delay changes by -1.05 samples in the median, where the rule says -1.088, and at the other edges by 0.00 (measured, 1,353 and 2,460 edges on the sender's PC, 1,344 and 2,453 on the second). That reader scored the Set D rows by place. As first written they compared frame numbers within a phrase and read 96.5% and 87.8%. A third reader reproduced the correction with a scorer of its own.
 
 **What it shows.**
 
@@ -1943,14 +1947,14 @@ What it does not trust is steady tones and sweeps, whose sound fits many delays 
 
 **What it does not settle: which phrases start early.** The queue does the right thing with the right packets: given a render's own packets, phrase ends included, a second render has the first one's kind of change at 71 of 71 changes over four seeds, with starts 2 to 4 ms off (measured on the model). But a phrase's end is fixed by when Steam closed it, about 0.4 s after the last sound, in silence, and a recording shows nothing there. With recovered packets and the hold's clock, the one number left, fitted on half of a take's changes and scored on the other half:
 
-| Take | Right with the recovered packets | Right in the mean of 12 random draws | Start error, recovered and random |
+| Take | Right with the recovered packets | Right in the mean of the random draws | Start error, recovered and random |
 | --- | ---: | ---: | --- |
-| model's take 1 | 13 of 18 | 14.6 | 85 and 74 ms |
-| model's take 2 | 14 of 17 | 13.5 | 34 and 87 ms |
+| model's take 1 | 13 of 18 | 14.3 | 85 and 81 ms |
+| model's take 2 | 14 of 17 | 13.2 | 34 and 95 ms |
 | the owner's speech | 14 of 18 | 14.3 | 102 and 88 ms |
 | Set D, the sender's PC | 12 of 15 | 8.3 | 93 and 189 ms |
 
-The recovered packets do better on two takes and no better on the other two. That is too little to put into the app's render, so it is not built.
+The draws are 12 for each recording and 11 for each of the model's takes, whose own seed is left out. The recovered packets do better on two takes and no better on the other two. That is too little to put into the app's render, so it is not built.
 
 ### 34. Other players' packets are the model's
 
@@ -1961,12 +1965,14 @@ Of 40 demos tried, 36 were read and 12 had Steam voice: 21 speakers (one player 
 | Frames in a later message | 1 | 2 | 3 | 4 | 5 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | other players, 12,639 messages | 12.2% | 11.2% | 62.7% | 12.8% | 0.8% |
-| Set D's demo (finding 25) | 10% | 13% | 64% | 11% | |
-| the app's sender | 10.5% | 13.3% | 65.2% | 9.9% | 1.0% |
+| Set D's demo, 1,777 messages | 10.2% | 13.2% | 64.9% | 10.6% | 1.1% |
+| the app's sender, given phrases and pauses | 12.6% | 11.3% | 61.6% | 13.2% | 1.3% |
 
-- **The order of the sizes** is nearer the app's sender than chance. The measure is the share of runs of three messages that differ, 0 for the same and 1 for nothing in common. Against the sender's default clock it is 0.120. Against a clock with 20 ms capture packets it is 0.210, and for the same messages shuffled 0.306. The model against itself on other seeds gives 0.047, so the fit is close and not exact. Each of the 6 speakers with 300 messages or more is nearest to the default clock of the three tried.
+- **The order of the sizes** is the app's sender's, as far as these counts can tell. The measure is the share of runs of three messages that differ, 0 for the same and 1 for nothing in common. The sender was given each speaker's number of phrases and of later messages, with pauses that close its gate. How long each phrase was had not been kept, so three ways of sharing the messages out were tried (chosen). From the sender's default clock the speakers are 0.045 to 0.059. The sender's own draws are 0.027 to 0.029 from each other in the mean and 0.055 at most. From a clock with 10 ms capture packets up to 20 ms late they are 0.124 to 0.128, from one with 20 ms packets 0.145 to 0.149, and the same messages shuffled are 0.317 to 0.319. A small difference from the model is possible and not shown.
+- **One by one**, each of the 6 speakers with 300 messages or more is nearest to the default clock of the three. Five of them are no further from it than its own draws are. The sixth, with 3,175 messages, is a little further than all of 40 draws (0.069 against 0.066 at most).
+- *This finding first said, the same day, that the speakers were 0.120 from the sender where the sender against itself gave 0.047, "so the fit is close and not exact". That compared speakers who pause with a sender that never does. A second reader found it. The sender itself, given phrases and pauses, is about 0.12 from unbroken sound.*
 - **An opening** is 8 frames in 308 of 453 and 6 in 100. In Set D's demo it is 8 in 17 of 20.
-- **Two of the 13 speakers with 100 messages or more send faster**, a message every 3.3 ticks and not 3.7, with more messages of 1 and 2 frames. Why is not known. Another frame rate is a guess.
+- **Two of the 13 speakers with 100 messages or more send faster**, a message every 3.4 ticks and not 3.7, with more messages of 1 and 2 frames. The sender's clock gives that when its game runs at 60 frames a second, and the same at 40. Steam's read is ended by the game's fetch, and the fetch falls on the game's frames (finding 28). Nine rates from 30 to 294 were tried on every speaker, and 62 and 66 on these two. At 60 the two are 0.13 to 0.19 from the model, where 27 to 57 of its own 60 draws are as far (two ways of sharing the messages out among the phrases). At 62, 66 and 294 they are 0.41 to 0.47 from it, where at most 3 draws of 60 are as far. The rate was picked after the packets were seen, so this is a fit and not a test. That these players' games ran at 60 or 40 frames a second is inferred. The clock's rule was never fitted to a sender at such a rate.
 - **Loss before the server:** 69 of 38,674 frames, 66 of them one speaker's (0.7% of that speaker's). This is loss on the talker's way to a real server. It says nothing of the way on to a listener.
 - **When a message came cannot be read from most of these demos:** for 10 of those 13 speakers every gap is an even number of ticks, and for 8 more than one gap in twenty is 0. The server wrote two ticks at a time (inferred).
 
@@ -2109,7 +2115,7 @@ A pure sine's codec noise moves by about 2 dB with where the 20 ms frames fall o
 - **Samples at the clamp.** In a take a sample reaches the ceiling itself only when game sound adds to the voice, whose own plateau is 0.4% under it (finding 30). So the share at the exact ceiling depends on the game's ambience; the share within a few percent of it does not (W3-07).
 - **Set C with loss and jitter** is compared by its statistics above (Set C), not block by block: TF2's and the app's lost frames are different random frames. Since BC-1 (the orchestrator's private run on its build, 2026-11-11) the loss rows' level column reads +0.4 dB (loss5), +0.0 (loss15) and +0.3 (combined), where the per-frame model gave +0.1, −1.4 and −1.7; the `speech_loss10` row reads +0.4 to +0.5 dB where it read +0.2, 0.3 dB further from 0, and why is not known.
 - **Set C's level.** The level column is taken after each take's overall offset, the suite's anchor, is removed. On the four Set C takes where loss does not disturb it the anchor is 1.09 to 1.33 dB, against 0.08 to 0.12 dB on Set B. That is the room: the model's room of size class 2 lowers the voice by 1.20 dB (finding 32). The baseline row's 2.3% of render samples at the clamp against the take's 1.1% is expected to close with it (W3-17's order; not run).
-- **Clock.** Every take's playback runs about 400 ppm ahead of the source. It is not a recorder's clock: the receiver drops one sample from every packet (finding 24). The one take at 505 ppm had more packets a second.
+- **Clock.** Every take's playback runs about 400 ppm ahead of the source. It is not a recorder's clock: the receiver drops one sample from every packet (finding 24). The one take at 505 ppm had more packets a second. *Corrected 2026-12-22 (W3-30): it did not; see the note under finding 24.*
 
 ## What remains unverified
 

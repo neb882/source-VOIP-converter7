@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { DROP, FRAME24, STEP, STEPS_PRIOR, framesAfter, readChances, fitPackets, bestReads, WAITS } from './packets/recover.mjs';
@@ -118,6 +118,10 @@ console.log('\n[Packets] What must not be read as packets');
   const chances = readChances(Sender), b = bestReads(table, 0, frames, 2400, chances);
   check('a table with a step at each packet\'s end gives exactly those ends', ends.length > 15 && b.ends.join(' ') === ends.join(' ') && b.jumps.length === 0, b.ends.join(' '));
   check('and one dropped sample is one 44,100 Hz sample at 48,000 Hz', Math.abs(DROP - 48000 / 44100) < 1e-12 && Math.abs((b.delay[59] - b.delay[0]) + ends.length * DROP) < 1e-9, `${(b.delay[59] - b.delay[0]).toFixed(3)} over ${ends.length} packets`);
+  // The same with 40 dropped samples' worth of sound missing at frame 30, as where the queue skips.
+  const gap = table.map((row, i) => (row && i >= 30 * 48 ? { ...row, m0: row.m0 - 200 } : row)), g = bestReads(gap, 0, frames, 2400, chances);
+  check('a missing piece is reported where it is, and the ends are the same', g.jumps.join() === '30' && g.ends.join(' ') === ends.join(' '), `missing at ${g.jumps.join(' ')}`);
+  check('a vote just under 750 is near a phase just over 0', votesNear([745, 5, 20, 40, 380], 2) === 3);
   const quick = fitPackets(table, 0, frames, 2400);
   check('the quick fit counts every frame of it and its running score ends at its score', quick.measured === frames && quick.upTo[frames] === quick.score, quick.score.toFixed(2));
 }
@@ -152,6 +156,13 @@ console.log('\n[Packets] The command');
     const packets = takes[0].r.phrases.reduce((a, p) => a + p.ends.length, 0);
     const phase = Number(/phase: (\d+) of 750/.exec(out)?.[1]), rows = fs.readFileSync(path.join(dir, 'p.tsv'), 'utf8').trim().split('\n');
     check('it prints the phase and writes a row a packet', Math.abs(phase - takes[0].lead) <= 10 && Math.abs(rows.length - 1 - packets) <= 0.03 * packets, `phase ${phase}, ${rows.length - 1} rows for ${packets} packets`);
+    const starts = rows.slice(1).map((l) => l.split('\t')).filter((c) => c[2] === '1').map((c) => Number(c[3])), true0 = takes[0].r.phrases.map((p) => p.start / 24000);
+    check('each phrase\'s first row starts where the phrase does, in seconds of the source', starts.length === true0.length && starts.every((v, i) => Math.abs(v - true0[i]) < 0.032), starts.join(' '));
+    const slow = wav(source.subarray(0, 4800), 16);
+    slow.writeUInt32LE(44100, 24);
+    fs.writeFileSync(path.join(dir, 'slow.wav'), slow);
+    const refused = spawnSync(process.execPath, [fileURLToPath(new URL('./packets/run.mjs', import.meta.url)), '--take', path.join(dir, 'slow.wav'), '--source', path.join(dir, 'source.wav')], { encoding: 'utf8' });
+    check('a recording at another rate than 48,000 Hz is refused', refused.status === 2 && /must be at 48,000 Hz/.test(refused.stderr));
     check('it names no file', !out.includes(dir) && !out.includes('take.wav'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

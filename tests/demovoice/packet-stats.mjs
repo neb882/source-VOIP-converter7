@@ -2,7 +2,7 @@
  * message holds, how many ticks lie between messages, the silence records and
  * the frames lost before the server.
  *
- *   node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--json]
+ *   node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--fps 294] [--json]
  *
  * It reads packet numbers only. Nothing is decoded to sound and nothing is
  * written, and what it prints holds no SteamID, player's or server's name or
@@ -22,9 +22,14 @@
  * --model holds the order of the later messages' sizes to the app's own sender
  * (steam-sender.js) on three of its clock's settings: each run of three
  * messages is counted, and the distance is half the summed difference of the
- * shares, 0 where the two agree and 1 where they share no run. The same
- * messages in a shuffled order are the measure's zero: what the shares alone
- * give. */
+ * shares, 0 where the two agree and 1 where they share no run. The sender is
+ * given phrases as long as the demo's own with pauses between them, its gate
+ * on: the sizes after an opening and at a phrase's end are not those of
+ * unbroken sound, so a sender that never pauses is no measure for a player who
+ * does. Two figures say what a distance is worth: the sender's own draws, each
+ * from the rest (the least a distance can be read as), and the same messages
+ * in a shuffled order (what the shares alone give). --fps is the frame rate the
+ * sender's game runs at, which its clock follows; the default is the owner's. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -37,7 +42,7 @@ const LOST_MAX = 200;           // a larger skip is a new count, not a loss
 
 // One speaker's counts from demo.js's packets.
 export function speakerStats(speaker) {
-  const messages = new Map(), out = { openings: [], later: [], gaps: [], silences: [], lost: 0, lossRuns: 0 };
+  const messages = new Map(), out = { openings: [], later: [], phrases: [], gaps: [], silences: [], lost: 0, lossRuns: 0 };
   for (const p of speaker.packets) {
     if (p.kind === 'silence') { out.silences.push(p.samples); continue; }
     let m = messages.get(p.m);
@@ -48,9 +53,9 @@ export function speakerStats(speaker) {
   let open = true, prev = null;
   for (const m of messages.values()) {
     if (!m.frames) { if (m.end) open = true; continue; }
-    if (open || m.tick - prev.tick > OPEN_TICKS) out.openings.push(m.frames);
+    if (open || m.tick - prev.tick > OPEN_TICKS) { out.openings.push(m.frames); out.phrases.push(0); }
     else {
-      out.later.push(m.frames);
+      out.later.push(m.frames); out.phrases[out.phrases.length - 1]++;
       out.gaps.push(m.tick - prev.tick);
       const skipped = (m.first - prev.last - 1) & 0xffff;
       if (skipped && skipped < LOST_MAX) { out.lost += skipped; out.lossRuns++; }
@@ -65,9 +70,9 @@ export function demoStats(parsed) {
 }
 
 export function pool(list) {
-  const all = { speakers: list.length, openings: [], later: [], gaps: [], silences: [], lost: 0, lossRuns: 0 };
+  const all = { speakers: list.length, openings: [], later: [], phrases: [], gaps: [], silences: [], lost: 0, lossRuns: 0 };
   for (const s of list) {
-    for (const k of ['openings', 'later', 'gaps', 'silences']) all[k].push(...s[k]);
+    for (const k of ['openings', 'later', 'phrases', 'gaps', 'silences']) all[k].push(...s[k]);
     all.lost += s.lost; all.lossRuns += s.lossRuns;
   }
   return all;
@@ -93,14 +98,25 @@ export function report(all) {
   ].join('\n');
 }
 
-// The model's later messages in unbroken sound, one list a seed.
-export function modelMessages(clockOptions, { seeds = 12, seconds = 120 } = {}) {
-  const second = new Int16Array(24000);
-  return Array.from({ length: seeds }, (_, i) => {
-    const clock = Sender.createClock({ seed: i + 1, ...clockOptions }), sender = Sender.createSender({ clock, lead: clock.lead, gate: false }), sizes = [];
-    for (let t = 0; t < seconds; t++) for (const m of sender.push(second)) if (m.start !== undefined) sizes.push(m.last - m.first + 1);
-    return sizes.slice(1);
-  });
+// The later messages the app's sender makes of phrases of so many later
+// messages each, with pauses between them that close its gate.
+const MESSAGE = 1332, HOLD = 9600;      // samples at 24 kHz: a later message's mean length, and the gate's hold after a phrase
+export function modelMessages(clockOptions, phrases, seed = 1) {
+  const clock = Sender.createClock({ seed, ...clockOptions }), sender = Sender.createSender({ seed, clock, lead: clock.lead }), later = [];
+  let open = true, r = seed >>> 0;
+  const random = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const take = (messages) => {
+    for (const m of messages) {
+      if (m.start !== undefined) { if (!open) later.push(m.last - m.first + 1); open = false; }
+      if (m.end) open = true;
+    }
+  };
+  for (const n of phrases) {
+    take(sender.push(new Int16Array(Math.max(480, n * MESSAGE - HOLD)).fill(9000)));
+    take(sender.push(new Int16Array(HOLD + Math.round(12000 + 24000 * random()))));
+  }
+  take(sender.finish());
+  return later;
 }
 
 export function triples(lists) {
@@ -122,22 +138,39 @@ export function shuffled(values, seed = 9) {
 }
 export const CLOCKS = [['the default clock (10 ms capture packets, late 0 to 9 ms)', {}], ['10 ms packets, late 0 to 20 ms', { late: 20 }], ['20 ms packets, late 0 to 20 ms', { packet: 20, late: 20 }]];
 
-function modelReport(list) {
-  const real = list.map((s) => s.later), all = triples(real), models = CLOCKS.map(([name, o]) => [name, triples(modelMessages(o))]);
-  const lines = ['Order of the later messages, distance from the model (0 the same, 1 nothing in common):',
-    ...models.map(([name, t]) => `  ${distance(all, t).toFixed(3)}  ${name}`), `  ${distance(all, triples(real.map((v) => shuffled(v)))).toFixed(3)}  the same messages, shuffled`];
-  const long = list.filter((s) => s.later.length >= 300);
-  if (long.length > 1) {
-    const nearest = models.map(() => 0);
-    for (const s of long) { const d = models.map(([, t]) => distance(triples([s.later]), t)); nearest[d.indexOf(Math.min(...d))]++; }
-    lines.push(`  of ${long.length} speakers with 300 messages or more, nearest to each clock in turn: ${nearest.join(', ')}`);
+// How far the order of the sizes is from the sender's: { clocks: [distance to
+// each of CLOCKS], own: [each draw of the default clock from the others],
+// shuffled, nearest: [how many of the speakers with LONG messages or more are
+// nearest to each clock], long }.
+const DRAWS = 12, LONG = 300;
+export function orderAgainstModel(list, { draws = DRAWS, fps } = {}) {
+  const real = list.map((s) => s.later), all = triples(real);
+  const runs = CLOCKS.map(([, o]) => Array.from({ length: draws }, (_, d) => list.map((s, i) => modelMessages(fps ? { ...o, fps } : o, s.phrases, 1 + d * list.length + i))));
+  const pools = runs.map((r) => triples(r.flat()));
+  const own = runs[0].map((r, d) => distance(triples(r), triples(runs[0].filter((_, k) => k !== d).flat())));
+  const long = list.flatMap((s, i) => (s.later.length >= LONG ? [i] : [])), nearest = CLOCKS.map(() => 0);
+  for (const i of long) {
+    const mine = triples([real[i]]), d = runs.map((r) => distance(mine, triples(r.map((lists) => lists[i]))));
+    nearest[d.indexOf(Math.min(...d))]++;
   }
+  return { clocks: pools.map((t) => distance(all, t)), own, shuffled: distance(triples(real.map((v) => shuffled(v))), pools[0]), nearest, long: long.length, shares: runs[0].flat(2) };
+}
+
+function modelReport(list, fps) {
+  const o = orderAgainstModel(list, { fps }), mean = o.own.reduce((a, b) => a + b, 0) / o.own.length;
+  const lines = [`Order of the later messages, distance from the sender given phrases of these lengths${fps ? `, its game at ${fps} frames a second` : ''} (0 the same, 1 nothing in common):`,
+    ...CLOCKS.map(([name], i) => `  ${o.clocks[i].toFixed(3)}  ${name}`),
+    `  ${mean.toFixed(3)}  the default clock's own draws, each from the others (${Math.min(...o.own).toFixed(3)} to ${Math.max(...o.own).toFixed(3)})`,
+    `  ${o.shuffled.toFixed(3)}  the same messages, shuffled, from the default clock`,
+    `  the sender's own shares:    ${shares(o.shares)}`];
+  if (o.long > 1) lines.push(`  of ${o.long} speakers with ${LONG} messages or more, nearest to each clock in turn: ${o.nearest.join(', ')}`);
   return lines.join('\n');
 }
 
 function main(argv) {
-  const files = argv.filter((a) => !a.startsWith('--')), each = argv.includes('--each'), json = argv.includes('--json'), model = argv.includes('--model');
-  if (!files.length) { console.error('node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--json]'); return 2; }
+  const at = argv.indexOf('--fps'), fps = at < 0 ? undefined : Number(argv[at + 1]);
+  const files = argv.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)), each = argv.includes('--each'), json = argv.includes('--json'), model = argv.includes('--model');
+  if (!files.length || (at >= 0 && !(fps > 0))) { console.error('node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--fps 294] [--json]'); return 2; }
   const list = [], perDemo = [];
   let bad = 0;
   files.forEach((file, i) => {
@@ -150,7 +183,7 @@ function main(argv) {
   if (each) for (const d of perDemo) console.log(`Demo ${d.demo}: ${d.unread ? `not read (${d.unread})` : d.speakers ? report(d) : 'no Steam voice at 24,000 Hz'}\n`);
   console.log(`${files.length} demo${files.length === 1 ? '' : 's'}, ${files.length - bad} read, ${perDemo.filter((d) => d.speakers).length} with Steam voice at 24,000 Hz`);
   console.log(report(pool(list)));
-  if (model && list.some((s) => s.later.length > 2)) console.log(`\n${modelReport(list)}`);
+  if (model && list.some((s) => s.later.length > 2)) console.log(`\n${modelReport(list, fps)}`);
   return bad === files.length ? 1 : 0;
 }
 

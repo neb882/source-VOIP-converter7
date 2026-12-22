@@ -45,8 +45,9 @@ node tests/demovoice/packet-stats.mjs one.dem two.dem --each --model
 `packet-stats.mjs` counts, over any number of demos, how many 20 ms frames each message holds, the ticks between
 messages, the silence records and the frames lost before the server. It decodes no sound and writes no file. What it
 prints holds no SteamID, player's or server's name or file name: demos are numbered in the order given. So its figures
-can be quoted from anyone's demo. `--model` compares the order of the sizes with the app's own sender, `--json` prints
-the counts as JSON. Finding 34 of [REFERENCE_2026.md](../REFERENCE_2026.md) has what it gives on public match demos.
+can be quoted from anyone's demo. `--model` compares the order of the sizes with the app's own sender,
+given phrases as long as the demo's (`--fps` for a talker whose game runs at another rate than 294 frames a second),
+and `--json` prints the counts as JSON. Finding 34 of [REFERENCE_2026.md](../REFERENCE_2026.md) has what it gives on public match demos.
 
 ### On the game's voice queue
 

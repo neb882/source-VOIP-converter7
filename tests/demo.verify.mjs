@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -748,12 +748,27 @@ console.log('\n[Demo] Counting packets, and nothing else');
   check('a message after an end marker opens a phrase, and so does one long after a phrase that lost its marker', isDeepStrictEqual(m.openings, [8, 6, 8]) && isDeepStrictEqual(m.later, [3, 3, 1, 2]), JSON.stringify(m));
   check('the ticks between messages, the silence record and the frames lost on the way are counted, past the wrap of the numbers', isDeepStrictEqual(m.gaps, [4, 4, 3, 4]) && isDeepStrictEqual(m.silences, [1500]) && m.lost === 2 && m.lossRuns === 1,
     `${m.gaps.join(' ')}, ${m.lost} lost in ${m.lossRuns}`);
+  // A pause of 30 ticks is inside a phrase; a skip of 1000 numbers is a new count, not a loss; a speaker at another rate is left out.
+  const [n] = stats.demoStats(D.parse(demoFile([{ tick: 1, messages: [msg.voiceInit('steam')] }, at(100, [{ frames: frames(0, 8) }]), at(130, [{ frames: frames(8, 3) }]), at(134, [{ frames: frames(1011, 3) }])])));
+  check('a pause of 30 ticks does not open a phrase, and a skip of 1000 numbers is no loss', isDeepStrictEqual([n.openings, n.later, n.gaps, n.lost], [[8], [3, 3], [30, 4], 0]), JSON.stringify(n));
+  const other24 = (rate, codec) => ({ codec, rate, packets: [{ kind: 'opus', m: 0, tick: 1, seq: 0 }] });
+  check('only Steam voice at 24,000 Hz is counted', stats.demoStats({ speakers: [other24(24000, 'steam'), other24(48000, 'steam'), other24(24000, 'vaudio_celt')] }).length === 1);
   const all = stats.pool([one, m]);
   check('speakers pooled add up', all.speakers === 2 && all.openings.length === 5 && all.later.length === 5 && all.lost === 2);
-  // The measure of order: the same messages are 0 from themselves, and shuffled ones are far from the sender's.
-  const model = stats.modelMessages({}, { seeds: 4 }), other = stats.modelMessages({}, { seeds: 8 }).slice(4), t = stats.triples(model);
-  const near = stats.distance(t, stats.triples(other)), far = stats.distance(t, stats.triples(other.map((v) => stats.shuffled(v))));
-  check('the order of the sender\'s messages is its own: another seed\'s is near, the same ones shuffled are far', stats.distance(t, t) === 0 && near < 0.1 && far > 0.2, `${near.toFixed(3)} and ${far.toFixed(3)}`);
+  check('a phrase\'s later messages are counted for each opening', isDeepStrictEqual(m.phrases, [3, 1, 0]) && isDeepStrictEqual(all.phrases, [...one.phrases, 3, 1, 0]), m.phrases.join(' '));
+  // The measure of order, on speakers made by the app's sender itself: phrases of 5 to 60 later messages, pauses between.
+  const lengths = Array.from({ length: 40 }, (_, i) => 5 + (i * 17) % 56), speaker = (seed, options = {}) => ({ later: stats.modelMessages(options, lengths, seed), phrases: lengths });
+  const made3 = [901, 902, 903].map((seed) => speaker(seed)), total = lengths.reduce((a, b) => a + b, 0);
+  check('the sender is given phrases of about the length asked for', made3.every((s) => Math.abs(s.later.length / total - 1) < 0.12), made3.map((s) => `${s.later.length} of ${total}`).join(', '));
+  const own = stats.orderAgainstModel(made3), least = Math.max(...own.own);
+  check('speakers who send as the model does are as near to it as its own draws are, nearest to the clock that made them, and far from it when shuffled',
+    own.clocks[0] <= 1.3 * least && own.clocks[0] < 0.6 * own.clocks[2] && own.nearest[0] === 3 && own.shuffled > 3 * least, `${own.clocks.map((v) => v.toFixed(3)).join(', ')}; own draws to ${least.toFixed(3)}; shuffled ${own.shuffled.toFixed(3)}`);
+  // What finding 34 first got wrong: a sender that never pauses is no measure for speakers who do.
+  const unbroken = stats.triples(Array.from({ length: 12 }, (_, i) => stats.modelMessages({}, [2000], i + 1)));
+  const wrong = stats.distance(stats.triples(made3.map((s) => s.later)), unbroken);
+  check('and unbroken sound is no measure for them: the same speakers are further from it than from phrases like theirs', wrong > 1.3 * own.clocks[0], `${wrong.toFixed(3)} against ${own.clocks[0].toFixed(3)}`);
+  const slow = [911, 912].map((seed) => speaker(seed, { fps: 60 })), at294 = stats.orderAgainstModel(slow), at60 = stats.orderAgainstModel(slow, { fps: 60 });
+  check('a sender whose game runs at 60 frames a second is told from one at 294, and --fps is what finds it', at60.clocks[0] < 0.5 * at294.clocks[0] && at60.clocks[0] <= 1.3 * Math.max(...at60.own), `${at294.clocks[0].toFixed(3)} at 294, ${at60.clocks[0].toFixed(3)} at 60`);
   const run = (...a) => execFileSync(process.execPath, [fileURLToPath(new URL('./demovoice/packet-stats.mjs', import.meta.url)), ...a], { encoding: 'utf8' });
   const text = run(fileURLToPath(fixture), '--each', '--model') + run(fileURLToPath(fixture), '--json', '--each');
   check('what the tool prints holds no SteamID, no server or player name and no file name', !/4503603922337|\d{15,}|Synthetic|synthetic|ctf_|\.dem/.test(text) && /4 openings, 1 later message/.test(text), text.split('\n')[1]);
@@ -763,6 +778,10 @@ console.log('\n[Demo] Counting packets, and nothing else');
     fs.writeFileSync(bad, 'not a demo');
     const mixed = run(fileURLToPath(fixture), bad, '--each');
     check('a file that is not a demo is counted as not read, without its name', /2 demos, 1 read/.test(mixed) && /Demo 2: not read/.test(mixed) && !mixed.includes('someone'), mixed.split('\n').find((l) => /Demo 2/.test(l)));
+    // The file system's own messages hold the path; standard error is read too.
+    const failing = [path.join(dir, 'nobody.dem'), dir].map((file) => spawnSync(process.execPath, [fileURLToPath(new URL('./demovoice/packet-stats.mjs', import.meta.url)), file, '--each'], { encoding: 'utf8' }));
+    check('nor is a missing file or a folder named, on either output, and the command fails', failing.every((r) => r.status === 1 && /Demo 1: not read \((ENOENT|EISDIR)\)/.test(r.stdout) && !/nobody|tf2ve-stats/.test(r.stdout + r.stderr)),
+      failing.map((r) => r.stdout.split('\n')[0]).join(' | '));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
