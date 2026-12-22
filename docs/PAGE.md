@@ -21,7 +21,7 @@ page. Several files chosen or dropped at once go to the batch (step 4).
 Which formats load depends on the browser. A new source renders by itself.
 
 **Try a sample** loads a tune of 9.6 s that the page makes itself (`sample-clip.js`): plucked strings with a bass and a
-drum, a pause of 0.84 s, and a sung line. It holds nothing of the game and is the same clip on every machine. Its peaks are at
+drum, a pause of 1.2 s, and a sung line. It holds nothing of the game and is the same clip on every machine. Its peaks are at
 −12 dBFS (chosen), so the receiver's gain turns it up until about 5% of the render clips, and the pause lets Steam's
 gate close and open again (measured on the model). It does nothing while the microphone records or the batch runs.
 
@@ -382,13 +382,20 @@ sound reaches the microphone decides much of what others hear. **How loud to pla
 `mic-level.js`) looks for the level where little of either happens.
 - It renders the source with its peaks at −3 to −24 dBFS in steps of 3 dB, and at its own level. The codec, the gate and
   the gains are the page's. It leaves out the room, `volume`, loss and jitter.
-- A source longer than 24 s is judged on three pieces of 8 s: its start, its middle and its end (chosen).
-- The table gives for each level the share of the render that clips and the share of the sound that the gate holds back,
-  beyond what it holds back at the best of the levels: that much is the source's own silence.
+- A source longer than 32 s is judged on eight pieces of 4 s spread over it (chosen). On 15 private sources of 60 to 250 s,
+  three songs and a speech recording whole and cut, they gave the whole's level in 14 and a level 3 dB from it in the
+  other. At the level found the table's shares were up to 8 points from the whole's, 2 in the mean (measured on the
+  model).
+- The table gives for each level the share of the sound that clips, in the render or at the microphone, whichever is
+  larger, and the share that is not sent. The source's own pauses are in the second share at every level.
 - The level with the least of the two together is marked. Between levels within half a percent of it the loudest is taken
   (chosen).
+- When no level gets anything through the gate the page says so and gives none. A sound with nothing under 12 kHz is one.
 - **Load it at this level** makes the levelled sound the source and renders it. **Download it for the mic (WAV)** saves
   it: one channel, 16 bits, at the source's rate.
+
+One peak sets the level. In a sound with a bump far louder than the rest, or with one talker much quieter than another, no
+level gets the quiet part through, and the table shows it as not sent.
 
 The level is the one Steam gets. A volume slider, a microphone boost or a mixer on the way moves it, and the page cannot
 see them. Clipping and silence are all it weighs: which level sounds best is for the ear, and no recording of the game was made

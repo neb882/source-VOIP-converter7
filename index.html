@@ -460,7 +460,7 @@
 
       <details id="mic-level" class="reference mic-level" hidden>
         <summary>How loud to play it into the game</summary>
-        <p class="reference-help">Played too loud into your microphone, the game clips it. Played too quiet, Steam does not send it. This renders the source at eight levels with the codec and gains set above and finds the level where both are small. It leaves out the room, the volume and the network. The level is the one Steam gets, so a volume slider or a microphone boost on the way moves it.</p>
+        <p class="reference-help">Played too loud into your microphone, the game clips it. Played too quiet, Steam does not send it. This renders the source at eight levels and at its own, with the codec and gains set above, and finds the level where both are small. It leaves out the room, the volume and the network. The level is the one Steam gets, so a volume slider or a microphone boost on the way moves it.</p>
         <div class="reference-controls">
           <button id="mic-level-run" class="button-quiet" type="button">Find the level</button>
           <button id="mic-level-load" class="button-quiet" type="button" hidden title="Load the source at this level in place of the one loaded, and render it">Load it at this level</button>
@@ -468,7 +468,7 @@
         </div>
         <p id="mic-level-status" class="reference-status" role="status"></p>
         <div class="meter-scroll" tabindex="0" role="region" aria-label="What each level does" hidden id="mic-level-box">
-          <table class="mic-level-table"><thead><tr><th scope="col">Peak</th><th scope="col" title="Share of the render's samples at the clip">Clipped</th><th scope="col" title="Share of the sound the gate holds back, beyond the source's own silence">Lost at the gate</th></tr></thead><tbody id="mic-level-rows"></tbody></table>
+          <table class="mic-level-table"><thead><tr><th scope="col">Peak</th><th scope="col" title="Share of the samples at the clip, in the render or at the microphone, whichever is larger">Clipped</th><th scope="col" title="Share of the sound the gate holds back, the source's own pauses included">Not sent</th></tr></thead><tbody id="mic-level-rows"></tbody></table>
         </div>
       </details>
 
@@ -531,7 +531,7 @@
   <!-- The player again, small, at the foot of the window while the player itself is out of view (app/listen.js). -->
   <div id="mini-player" class="mini-player" role="group" aria-label="Player" hidden>
     <button id="mini-play" type="button" aria-label="Play" title="Play or pause (Space)">▶</button>
-    <input id="mini-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position in the render">
+    <input id="mini-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position in the render">
     <span id="mini-time" class="mini-time">0:00 / 0:00</span>
     <button id="mini-hear" type="button" title="Switch between the render and the original (B)">Hear: Rendered</button>
   </div>

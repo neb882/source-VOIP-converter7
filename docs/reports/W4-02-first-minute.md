@@ -16,13 +16,15 @@
 - The sample tune is two phrases through Steam's gate, and about 5% of its render clips.
 - The level finder told the sample tune −21 dBFS, a song −12 and a speech recording −9. The last two were private
   runs.
-- Nine renders of the 9.6 s sample take about 2.5 s in headless Chromium on the build machine.
+- The eight renders of the 9.6 s sample take about 2.5 s in headless Chromium on the build machine.
 
 ## Chosen, not measured
 
 - The sample's level (−12 dBFS), and everything in how it sounds.
 - That a percent clipped weighs as much as a percent not sent, and that levels within half a percent count as equal.
-- The levels tried, and the three pieces of 8 s that stand for a longer source.
+- The levels tried, and the eight pieces of 4 s that stand for a longer source. As first built it was three of 8 s. On 15
+  private sources, three songs and a speech recording whole and cut, eight gave the whole's level in 14 and three in 11
+  (measured on the model).
 
 ## Not checked
 

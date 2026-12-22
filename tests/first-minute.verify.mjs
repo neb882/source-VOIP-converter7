@@ -31,7 +31,7 @@ const clip = Sample.make(), x = clip.samples;
   check('9.6 s at 48,000 Hz, every sample a number', clip.rate === 48000 && x.length === 460800 && x.every(Number.isFinite), `${x.length / clip.rate} s`);
   const peak = (from, to) => { let p = 0; for (let i = Math.round(from * clip.rate); i < Math.round(to * clip.rate); i++) p = Math.max(p, Math.abs(x[i])); return p; };
   check('the tune and the sung line both peak at -12 dBFS', near(db(peak(0, 5.4)), Sample.PEAK_DBFS, 0.01) && near(db(peak(6.2, 9.6)), Sample.PEAK_DBFS, 0.01));
-  check('the pause between them is silent for longer than the gate holds', peak(5.45, 6.29) === 0, '0.84 s of zeros');
+  check('the pause of 1.2 s between them is silent, for longer than the gate holds', peak(5.1, 6.3) === 0 && peak(5.05, 5.1) > 0 && peak(6.3, 6.35) > 0);
   let jump = 0;
   for (let i = 1; i < x.length; i++) jump = Math.max(jump, Math.abs(x[i] - x[i - 1]));
   check('no click: the last sample is quiet and no step is over a third of the peak', Math.abs(x[x.length - 1]) < 1e-3 && jump < 0.33 * 10 ** (Sample.PEAK_DBFS / 20), `largest step ${db(jump).toFixed(1)} dBFS`);
@@ -52,17 +52,26 @@ console.log('\n[First minute] The level finder\'s arithmetic');
   check('a part is scaled by the whole\'s peak, not its own', near(Level.atPeak(Float32Array.of(0.25), -6.0206, 0.5)[0], 0.25, 1e-6));
   check('silence stays silence', Level.atPeak(new Float32Array(3), -6).every((v) => v === 0));
   const rate = 100, long = Float32Array.from({ length: 10000 }, (_, i) => i), piece = Level.PIECE_SECONDS * rate, part = Level.excerpt(long, rate);
-  check('a long sound gives its first, middle and last pieces', part.length === 3 * piece && part[0] === 0 && part[piece] === 4600 && part[3 * piece - 1] === 9999, `${part[0]}, ${part[piece]}, ${part[3 * piece - 1]}`);
-  const short = long.subarray(0, 3 * piece);
-  check('one of up to 24 s is taken whole, as a copy', Level.excerpt(short, rate).length === short.length && Level.excerpt(short, rate).buffer !== short.buffer);
+  const n = Level.PIECES, from = Array.from({ length: n }, (_, i) => part[i * piece]), step = (10000 - piece) / (n - 1);
+  check('a long sound gives eight pieces of 4 s, evenly spread from its start to its end', n === 8 && piece === 400 && part.length === n * piece && from.every((v, i) => Math.abs(v - i * step) <= 0.5) && from.every((v, i) => part[(i + 1) * piece - 1] === v + piece - 1) && part[n * piece - 1] === 9999, from.join(' '));
+  const short = long.subarray(0, n * piece);
+  check('one of up to 32 s is taken whole, as a copy', Level.excerpt(short, rate).length === short.length && Level.excerpt(short, rate).buffer !== short.buffer);
   const c = Level.count({ samples: Float32Array.of(1, -0.99, 0.5, 0), frames: 50, gatedFrames: 5 });
   check('clipped and unsent are counted in percent', c.clipped === 50 && c.unsent === 10);
   check('against the volume the render has', Level.count({ samples: Float32Array.of(0.5, 0.2), volume: 0.5, frames: 1, gatedFrames: 0 }).clipped === 50);
   const row = (dbfs, clipped, unsent) => ({ dbfs, clipped, unsent });
   check('the level where little clips and little is lost is chosen', Level.choose([row(-3, 10, 20), row(-9, 1, 20), row(-15, 0, 23), row(-21, 0, 60)]).dbfs === -9);
-  check('the sound\'s own silence counts against no level', Level.choose([row(-3, 10, 70), row(-9, 1, 70), row(-15, 0, 73)]).dbfs === -9);
+  check('the sound\'s own pauses, which no level sends, change nothing', Level.choose([row(-3, 10, 70), row(-9, 1, 70), row(-15, 0, 73)]).dbfs === -9);
+  check('a percent clipped weighs as much as a percent not sent', Level.choose([row(-3, 6, 20), row(-9, 0, 25)]).dbfs === -9 && Level.choose([row(-3, 4, 20), row(-9, 0, 25)]).dbfs === -3);
+  check('levels more than half a percent apart are not as good as each other', Level.choose([row(-9, 0.7, 20), row(-12, 0, 20)]).dbfs === -12);
   check('of levels as good as each other the loudest is chosen', Level.choose([row(-15, 0, 20), row(-12, 0.2, 20), row(-9, 0.4, 20), row(-6, 3, 20)]).dbfs === -9);
-  check('no level, no choice', Level.choose([]) === null);
+  check('no level is chosen where there is none, or where none gets through the gate', Level.choose([]) === null && Level.choose([row(-3, 0, 100), row(-9, 0, 100)]) === null
+    && Level.choose([row(-3, 0, 99), row(-9, 0, 100)]).dbfs === -3);
+  const low = { samples: Float32Array.of(0.4, 0.4, 0.4, 0.4), frames: 1, gatedFrames: 0 };
+  check('what clips at the microphone is counted, with the capture\'s gain, though the render stays under the clip', Level.count({ ...low, played: Float32Array.of(0.3, 0.2, 0.1, 0), micGain: 4 }).clipped === 25
+    && Level.count({ ...low, played: Float32Array.of(0.3, 0.2, 0.1, 0) }).clipped === 0 && Level.count({ ...low, played: Float32Array.of(1, 1, 0, 0) }).clipped === 0);
+  check('a level over full scale is never suggested, however good its counts', Level.choose([row(6, 0, 20), row(-3, 2, 20), row(-9, 5, 20)]).dbfs === -3);
+  check('a sample 3% under the ceiling is not counted as clipped', Level.count({ samples: Float32Array.of(0.97, 0.981), frames: 1, gatedFrames: 0 }).clipped === 50);
 }
 
 console.log('\n[First minute] Both through the engine');

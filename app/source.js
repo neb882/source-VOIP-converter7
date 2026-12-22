@@ -105,6 +105,7 @@ async function loadSourceFromArrayBuffer(ab, name, again = null, { video = false
     setStatus(`Could not load audio: ${e.message}`, 'error');
     state.decodedSource = null;
     els.process.disabled = true;
+    document.dispatchEvent(new Event('tf2:source'));
     return false;
   }
 }

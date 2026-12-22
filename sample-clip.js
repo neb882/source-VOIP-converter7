@@ -1,7 +1,7 @@
 /* A clip to try the page with: a small tune made here, note by note, from no
  * recording and with nobody's music in it. It is made to show what voice chat
  * does: plucked strings and a drum (music through a speech codec), a pause of
- * 0.9 s in which Steam's gate closes, and a line of sung vowels.
+ * 1.2 s in which Steam's gate closes, and a line of sung vowels.
  *
  * TF2Sample.make() -> { samples: Float32Array, rate, name }: 48,000 Hz, the
  * same samples every time, each half's peak at PEAK_DBFS.

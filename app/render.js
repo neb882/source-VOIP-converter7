@@ -628,7 +628,7 @@ function presentRender({ samples, sampleRate, blob, realOpus, codecInfo, stats, 
     });
   } else updateReferenceReport();
   state.lastRenderStatus = made.live ? liveStatus(samples, sampleRate, made.codecName) : renderedStatus(samples, sampleRate, took, made.codecName, codecInfo);
-  if (!made.live && nothingSent(codecInfo)) state.lastRenderStatus = nothingSentText(source);
+  if (!made.live && nothingSent(codecInfo)) state.lastRenderStatus = nothingSentText(source, made.captureChannel);
   state.lastRenderKind = !made.live && nothingSent(codecInfo) ? 'warn' : '';
   setRenderStatus(state.lastRenderStatus, state.lastRenderKind);
   // A render waiting for these settings is not needed now (a recorded live
@@ -722,10 +722,13 @@ const secondsText = (s) => `${s.toFixed(1)} s`;
 // counts too): "N s with no voice packets". A source of which the gate sent
 // nothing says that in place of all this: its render is silence (W4-02).
 const nothingSent = (codecInfo) => !!codecInfo && codecInfo.backend !== 'demo' && codecInfo.frames > 0 && codecInfo.gatedFrames >= codecInfo.frames;
-function nothingSentText(source) {
-  const peak = TF2MicLevel.peakDbfs(source.getChannelData(0));
-  if (peak === -Infinity) return 'Nothing was sent: the source is silent, so there is nothing to hear.';
-  return `Nothing was sent: the source is too quiet for the voice gate, so the game would play silence. Its peak is ${peak.toFixed(1)} dBFS. “How loud to play it into the game”, below, finds a level that gets through.`;
+// `channel`: the channel the render took from a stereo source, which is what
+// the gate heard.
+function nothingSentText(source, channel) {
+  const heard = captureSource(source, channel), peak = TF2MicLevel.peakDbfs(heard.getChannelData(0));
+  const part = heard !== source ? `the ${channel} channel, which the game's microphone gets,` : 'the source';
+  if (peak === -Infinity) return `Nothing was sent: ${part} is silent, so there is nothing to hear.`;
+  return `Nothing was sent: what the codec can carry of ${part} is too quiet for the voice gate, so the game would play silence. Its peak is ${peak.toFixed(1)} dBFS. “How loud to play it into the game”, below, looks for a level that gets through.`;
 }
 function renderedStatus(samples, sampleRate, took, codecName, codecInfo) {
   const frame = (codecInfo && codecInfo.frameMs) || 20;
@@ -1061,7 +1064,7 @@ async function runRender({ button, fromKept = false }) {
     // The first render of a source comes into view; one the button started
     // takes the focus.
     const first = state.renderedSource !== source;
-    presentRender(result, took, codecKey, { source, key, sender, codecName, reveal: first ? 'scroll' : button ? 'focus' : null });
+    presentRender(result, took, codecKey, { source, key, sender, codecName, captureChannel: opts.captureChannel, reveal: first ? 'scroll' : button ? 'focus' : null });
   } catch (e) {
     superseded = !!renderAfter || dropRunning;
     if (state.decodedSource !== source) {

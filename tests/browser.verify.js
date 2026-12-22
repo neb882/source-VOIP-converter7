@@ -4987,11 +4987,10 @@ async function verifyFirstMinute(browser, base) {
     const loaded = await page.evaluate(() => ({ name: state.sourceName, seconds: state.decodedSource.duration, peak: TF2MicLevel.peakDbfs(state.processedBuffer) }));
     check(loaded.name === 'sample tune' && Math.abs(loaded.seconds - 9.6) < 1e-9 && loaded.peak > -1, `${device}: one press loads the sample and it renders by itself, loud`, JSON.stringify(loaded));
     await page.waitForFunction(() => { const r = els.audio.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
-    check(await mini.isHidden(), `${device}: with the player in view the small one is not shown`);
+    await mini.waitFor({ state: 'hidden' });      // its observer reports a moment after the scroll
+    check(true, `${device}: with the player in view the small one is not shown`);
 
-    // The page's own smooth scroll to the player ends first.
-    await page.evaluate(async () => { for (let last = -1, same = 0; same < 5;) { await new Promise((r) => setTimeout(r, 50)); same = scrollY === last ? same + 1 : 0; last = scrollY; } });
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await toTop(page);
     await mini.waitFor({ state: 'visible' });
     const box = await mini.boundingBox();
     check(box.x >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `${device}: scrolled away from the player, the small one is wholly in the window`, JSON.stringify(box));
@@ -5011,6 +5010,14 @@ async function verifyFirstMinute(browser, base) {
     await page.locator('#mini-seek').evaluate((el) => { el.value = '7'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.waitForFunction(() => /^0:07 \//.test(document.getElementById('mini-time').textContent));
     check(Math.abs(await page.evaluate(() => els.audio.currentTime) - 7) < 0.05, `${device}: its slider moves the player`);
+    await page.locator('#mini-seek').focus();
+    await page.evaluate(() => { els.audio.currentTime = 3; });
+    await page.waitForFunction(() => !els.audio.seeking);
+    await page.keyboard.press('ArrowRight');
+    const right = await page.evaluate(() => els.audio.currentTime);
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+    const left = await page.evaluate(() => els.audio.currentTime);
+    check(Math.abs(right - 4) < 0.05 && Math.abs(left - 2) < 0.05, `${device}: the arrow keys on it move by a second from where the sound is`, `3 to ${right}, then to ${left}`);
     await page.locator('.preset-btn[data-preset="modern"]').click();
     await page.waitForFunction((id) => state.renderId > id + 1 && renderIdle(), before);
 
@@ -5045,7 +5052,7 @@ async function verifyFirstMinute(browser, base) {
     for (let i = 44; i < faint.length; i += 2) faint.writeInt16LE(Math.round(faint.readInt16LE(i) / 50), i);
     await chooseFile(page, { name: 'faint.wav', mimeType: 'audio/wav', buffer: faint });
     const status = await renderStatus(page), kind = await page.locator('#render-status').getAttribute('class');
-    check(/^Nothing was sent: the source is too quiet for the voice gate/.test(status) && /Its peak is -4[78]\.\d dBFS/.test(status) && /\bwarn\b/.test(kind), `${device}: a source too quiet for the gate is said to be, not "Rendered in"`, status);
+    check(/^Nothing was sent: what the codec can carry of the source is too quiet for the voice gate/.test(status) && /Its peak is -4[78]\.\d dBFS/.test(status) && /\bwarn\b/.test(kind), `${device}: a source too quiet for the gate is said to be, not "Rendered in"`, status);
     await chooseFile(page, { name: 'none.wav', mimeType: 'audio/wav', buffer: Buffer.concat([wavTone(1).subarray(0, 44), Buffer.alloc(96000)]) });
     check(/^Nothing was sent: the source is silent/.test(await renderStatus(page)), `${device}: and a silent one is said to be silent`);
     await chooseFile(page, { name: 'fine.wav', mimeType: 'audio/wav', buffer: wavTone(1) });
@@ -5053,7 +5060,156 @@ async function verifyFirstMinute(browser, base) {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${device}: nothing makes the page scroll sideways`);
     await context.close();
   }
+
+  // What the two sizes share, once.
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 768 }, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  const find = async () => {
+    await page.evaluate(() => { document.getElementById('mic-level').open = true; });
+    await page.locator('#mic-level-run').click();
+    await page.waitForFunction(() => !document.getElementById('mic-level-run').disabled && document.getElementById('mic-level-status').textContent !== '', null, { timeout: 120000 });
+    return page.evaluate(() => ({ text: document.getElementById('mic-level-status').textContent, result: levelRun.result && { dbfs: levelRun.result.dbfs },
+      rows: [...document.querySelectorAll('#mic-level-rows tr')].map((r) => [...r.children].map((c) => c.textContent)), load: !document.getElementById('mic-level-load').hidden, save: !document.getElementById('mic-level-save').hidden }));
+  };
+  const tone = (seconds, frequency, gain) => { const wav = wavTone(seconds, 48000, frequency); for (let i = 44; i < wav.length; i += 2) wav.writeInt16LE(Math.round(wav.readInt16LE(i) * gain), i); return wav; };
+  const file = (name, buffer) => ({ name, mimeType: 'audio/wav', buffer });
+
+  // A tone above what the codec carries: loud, and not sent at any level.
+  await chooseFile(page, file('17k.wav', tone(3, 17000, 2.5)));
+  const high = await renderStatus(page), none = await find();
+  check(/^Nothing was sent: what the codec can carry of the source is too quiet/.test(high) && !/finds a level/.test(high) && /^At none of these levels/.test(none.text) && !none.result && !none.load && !none.save && none.rows.every((r) => r[2] === '100.0%'),
+    'a loud 17 kHz tone is not sent, and the level finder says no level gets it through and gives none', none.text);
+
+  // Stereo: the gate hears the captured channel, the left by default.
+  const sides = (left, right) => { const wav = wavStereo(3); for (let i = 44; i < wav.length; i += 4) { wav.writeInt16LE(Math.round(wav.readInt16LE(i) * left), i); wav.writeInt16LE(Math.round(wav.readInt16LE(i + 2) * right), i + 2); } return wav; };
+  await chooseFile(page, file('right only.wav', sides(0, 1)));
+  const silentLeft = await renderStatus(page), silentFound = await find();
+  check(/^Nothing was sent: the left channel, which the game's microphone gets, is silent/.test(silentLeft) && silentFound.text === 'The source is silent.', 'with sound on the right side alone the page says the left channel is silent, and so does the level finder', silentLeft);
+  await chooseFile(page, file('faint left.wav', sides(0.02, 1)));
+  const faintLeft = await renderStatus(page), leftPeak = await page.evaluate(() => TF2MicLevel.peakDbfs(captureSource(state.decodedSource, 'left').getChannelData(0)).toFixed(1));
+  check(faintLeft.includes(`Its peak is ${leftPeak} dBFS`) && Number(leftPeak) < -40, 'the peak it names is the captured channel\'s, not the mix\'s', `${leftPeak} dBFS`);
+  const leftFound = await find();
+  const [leftFile] = await Promise.all([page.waitForEvent('download'), page.locator('#mic-level-save').click()]);
+  const leftWav = fs.readFileSync(await leftFile.path()), wanted = sides(1, 0);
+  let xy = 0, xx = 0, yy = 0;
+  for (let i = 0; 44 + 2 * i + 1 < leftWav.length; i++) { const x = leftWav.readInt16LE(44 + 2 * i), y = wanted.readInt16LE(44 + 4 * i); xy += x * y; xx += x * x; yy += y * y; }
+  check(leftFound.rows.some((r) => r[0].startsWith(`${leftPeak.replace('-', '−')} dBFS (as it is)`)) && xy / Math.sqrt(xx * yy) > 0.99, 'the level finder works on the captured channel and gives that channel', `r ${(xy / Math.sqrt(xx * yy)).toFixed(4)}`);
+
+  // Over 32 s: eight pieces, scaled by the whole sound's peak. A click between the pieces holds that peak.
+  const long = wavSpeech(40);
+  long.writeInt16LE(29000, 44 + 2 * 4.5 * 48000);
+  await chooseFile(page, file('long.wav', long));
+  const pieces = await find(), whole = await page.evaluate(() => TF2MicLevel.count({ samples: state.processedBuffer, frames: 1, gatedFrames: 0 }).clipped);
+  const own = Number.parseFloat((pieces.rows.find((r) => /as it is/.test(r[0])) || [])[1]);
+  check(/These shares are of 8 pieces of 4 s/.test(pieces.text) && Math.abs(own - whole) < 1.5, 'a sound over 32 s is judged on eight pieces at the whole sound\'s level', `${own}% clipped as it is, ${whole.toFixed(1)}% in its render`);
+
+  // One bump far over quiet talk: the talk is not sent at any level, and the page may not say that nothing is lost.
+  const bump = wavSpeech(6);
+  for (let i = 44; i < bump.length; i += 2) bump.writeInt16LE(Math.round(bump.readInt16LE(i) / 100), i);
+  for (let i = 0; i < 48; i++) bump.writeInt16LE(Math.round(16000 * Math.sin(Math.PI * i / 48)), 44 + 2 * (3 * 48000 + i));
+  await chooseFile(page, file('bump.wav', bump));
+  const bumped = await find();
+  check(bumped.rows.every((r) => Number.parseFloat(r[2]) > 50), 'quiet talk under one loud bump is shown as not sent at every level', bumped.rows.map((r) => r[2]).join(' '));
+
+  // A source over full scale, at a gain that hides its clipping from the render.
+  await page.evaluate(() => {
+    execCommand('voice_maxgain 1');
+    const x = new Float32Array(3 * 48000);
+    for (let i = 0; i < x.length; i++) x[i] = (i % 48000 < 24000 ? 1.99 : 0.3) * Math.sin(2 * Math.PI * 330 * i / 48000);
+    mountSource(x, 48000, 'over');
+  });
+  await page.waitForFunction(() => state.renderedSource === state.decodedSource && renderIdle());
+  const over = await find(), overOwn = over.rows.find((r) => /as it is/.test(r[0]));
+  check(overOwn[0].startsWith('6.0 dBFS') && Number.parseFloat(overOwn[1]) > 25 && over.result.dbfs <= -3, 'what clips at the microphone is counted, and a level over full scale is not suggested', `${overOwn.join(', ')}; suggests ${over.result.dbfs}`);
+  await page.evaluate(() => execCommand('voice_maxgain 10'));
+
+  // What the search leaves out, and that a reset stops its renders.
+  const left = await page.evaluate(() => {
+    for (const c of ['volume 0.5', 'net_fakeloss 20', 'net_fakejitter 30', 'dsp_room 17']) execCommand(c);
+    const page = renderOptions(), search = levelOptions();
+    for (const c of ['volume 1', 'net_fakeloss 0', 'net_fakejitter 0', 'dsp_room 0']) execCommand(c);
+    return { page: [page.volume, page.lossPct, page.jitterMs, !!page.room], search: [search.volume, search.lossPct, search.jitterMs, search.room, search.underwater, search.timeline] };
+  });
+  check(left.page[0] === 0.5 && left.page[1] > 0 && left.page[2] > 0 && left.page[3] && JSON.stringify(left.search) === JSON.stringify([1, 0, 0, null, false, 'source']), 'the search leaves out the volume, loss, jitter and the room', JSON.stringify(left));
+  await waitRendered(page);
+  const stopped = await page.evaluate(async () => {
+    const real = startWorkerJob;
+    let started = 0, cancelled = 0;
+    window.startWorkerJob = (...a) => { const job = real(...a); started++; return { promise: job.promise, cancel: () => { cancelled++; job.cancel(); } }; };
+    const run = findMicLevel();
+    await new Promise((r) => setTimeout(r, 50));
+    resetMicLevel();
+    await run;
+    window.startWorkerJob = real;
+    return { started, cancelled, text: document.getElementById('mic-level-status').textContent, rows: document.getElementById('mic-level-box').hidden };
+  });
+  check(stopped.started > 0 && stopped.cancelled === stopped.started && stopped.text === '' && stopped.rows, 'a new source during the search stops its renders and leaves nothing of it', JSON.stringify(stopped));
+
+  // A file that is still decoding does not take the place of the levelled sound; one that fails clears the tool.
+  await chooseFile(page, file('loud.wav', loudSpeech(3)));
+  await find();
+  const taken = await page.evaluate(async (bytes) => {
+    const real = decodeAtFileRate;
+    let go;
+    window.decodeAtFileRate = async (...a) => { await new Promise((r) => { go = r; }); return real(...a); };
+    const slow = loadSourceFromArrayBuffer(new Uint8Array(bytes).buffer, 'slow.wav');
+    await new Promise((r) => setTimeout(r, 0));
+    document.getElementById('mic-level-load').click();
+    go();
+    const mounted = await slow;
+    window.decodeAtFileRate = real;
+    return { mounted, name: state.sourceName };
+  }, [...wavTone(0.2)]);
+  check(taken.mounted === false && taken.name === 'loud for the mic', '"Load it at this level" takes the place of a file still decoding', JSON.stringify(taken));
+  await waitRendered(page);
+  await find();
+  await page.locator('#file').setInputFiles(file('broken.wav', Buffer.from('not a sound')));
+  await page.waitForFunction(() => /^Could not load audio/.test(document.getElementById('source-status').textContent));
+  check(await page.evaluate(() => document.getElementById('mic-level').hidden && !levelRun.result), 'a file that cannot be read leaves no level finder on the sound before it');
+
+  // The sample waits for a recording or a batch.
+  await page.locator('#sample').click();
+  await waitRendered(page);
+  const held = await page.evaluate(() => {
+    const source = state.decodedSource, click = () => document.getElementById('sample').click(), out = [];
+    state.recorder = { stop() {} }; click(); out.push(state.decodedSource === source); state.recorder = null;
+    state.batchRunning = true; click(); out.push(state.decodedSource === source); state.batchRunning = false;
+    return out;
+  });
+  check(held.every(Boolean), 'the sample button does nothing while the microphone records or the batch runs');
+
+  // The small player: its words while a render runs and for a real take, and the focus when it goes.
+  await toTop(page);
+  const small = page.locator('#mini-player');
+  await small.waitFor({ state: 'visible' });
+  const words = await page.evaluate(() => {
+    const out = [], was = state.abMode;
+    state.processing = true; updateMiniPlayer(); out.push(document.getElementById('mini-time').textContent); state.processing = false;
+    state.abMode = 'real'; updateMiniPlayer(); out.push(document.getElementById('mini-hear').textContent); state.abMode = was; updateMiniPlayer();
+    document.getElementById('mini-play').focus();
+    els.audio.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return out;
+  });
+  await small.waitFor({ state: 'hidden' });
+  check(words.join() === 'Rendering…,Hear: Real take' && await page.evaluate(() => document.activeElement === els.audio), 'the small player says when a render runs and names a real take, and hands the focus to the player when it goes', words.join(', '));
+
+  // A demo's voice: no level is looked for, and frames with no packet are not a source that was not sent.
+  await page.locator('#file').setInputFiles(path.join(__dirname, 'demo', 'synthetic.dem'));
+  await page.waitForFunction(() => !!state.sourceDemo && state.renderedSource === state.decodedSource && renderIdle());
+  check(/^A demo.s voice has been through voice chat already\.$/.test((await find()).text) && await page.evaluate(() => !nothingSent({ backend: 'demo', frames: 5, gatedFrames: 5 }) && nothingSent({ frames: 5, gatedFrames: 5 })),
+    'the level finder declines a demo\'s voice, and "Nothing was sent" is not said of one');
+  await context.close();
   check(errors.length === 0, 'the first minute has no page errors', errors.join('; '));
+}
+// To the top of the page, once its own smooth scroll to the player has ended.
+async function toTop(page) {
+  await page.evaluate(async () => {
+    for (let last = -1, same = 0; same < 5;) { await new Promise((r) => setTimeout(r, 50)); same = scrollY === last ? same + 1 : 0; last = scrollY; }
+    scrollTo({ top: 0, behavior: 'instant' });
+  });
 }
 // wavSpeech brought near full scale.
 function loudSpeech(seconds) {

@@ -10,14 +10,20 @@
  *                             PIECES pieces spread over it, PIECE_SECONDS each
  *   atPeak(samples, dbfs)     a copy with its highest sample there
  *   count(render)             { clipped, unsent } in percent, of one render's
- *                             { samples, volume, frames, gatedFrames }
- *   choose(rows)              the row to suggest, of [{ dbfs, clipped, unsent }]
+ *                             { samples, volume, frames, gatedFrames } and
+ *                             of what the microphone got, { played, micGain }
+ *   choose(rows)              the row to suggest, of [{ dbfs, clipped, unsent }];
+ *                             null where no level gets through the gate;
+ *                             never one over 0 dBFS, which no microphone takes
  */
 (function () {
   'use strict';
 
   const LEVELS = Object.freeze([-3, -6, -9, -12, -15, -18, -21, -24]);
-  const PIECES = 3, PIECE_SECONDS = 8;
+  // Many short pieces stand for a long sound better than a few long ones: on 15
+  // private sources of 60 to 250 s, eight of 4 s gave the whole's level in 14
+  // and three of 8 s in 11 (measured on the model).
+  const PIECES = 8, PIECE_SECONDS = 4;
   // A sample counts as clipped within 2% of the most the render can reach
   // (the clip is flat at 44,100 Hz; the step to the device's rate rounds it).
   const AT_CLIP = 0.98;
@@ -47,23 +53,25 @@
     return out;
   }
 
-  function count({ samples, volume = 1, frames, gatedFrames }) {
+  // The capture clips as well, before the codec, and a low gain after it hides
+  // that from the render's own samples. The larger share is given and not the
+  // sum: it is mostly the same peaks that clip in both places.
+  function count({ samples, volume = 1, frames, gatedFrames, played = [], micGain = 1 }) {
+    const share = (x, over) => { let n = 0; for (let i = 0; i < x.length; i++) if (over(Math.abs(x[i]))) n++; return x.length ? 100 * n / x.length : 0; };
     const ceiling = AT_CLIP * volume;
-    let n = 0;
-    for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]) >= ceiling) n++;
-    return { clipped: samples.length ? 100 * n / samples.length : 0, unsent: frames ? 100 * gatedFrames / frames : 0 };
+    return { clipped: Math.max(share(samples, (v) => v >= ceiling), share(played, (v) => v * micGain > 1)), unsent: frames ? 100 * gatedFrames / frames : 0 };
   }
 
-  // What is not sent at the loudest level is the sound's own silence, so only
-  // what a level loses beyond that counts against it. A percent clipped and a
-  // percent lost weigh the same (chosen). Of levels within MARGIN of the best
-  // the loudest is taken: it stays furthest from the gate.
+  // A percent clipped and a percent not sent weigh the same (chosen). The
+  // sound's own pauses are not sent at any level, so they weigh on each alike.
+  // Of levels within MARGIN of the best the loudest is taken: it stays
+  // furthest from the gate.
   const MARGIN = 0.5;
   function choose(rows) {
-    if (!rows.length) return null;
-    const silence = Math.min(...rows.map((r) => r.unsent)), cost = (r) => r.clipped + (r.unsent - silence);
-    const best = Math.min(...rows.map(cost));
-    return rows.filter((r) => cost(r) <= best + MARGIN).reduce((a, r) => (r.dbfs > a.dbfs ? r : a));
+    const possible = rows.filter((r) => r.dbfs <= 0), cost = (r) => r.clipped + r.unsent;
+    if (!possible.some((r) => r.unsent < 100)) return null;
+    const best = Math.min(...possible.map(cost));
+    return possible.filter((r) => cost(r) <= best + MARGIN).reduce((a, r) => (r.dbfs > a.dbfs ? r : a));
   }
 
   const TF2MicLevel = { LEVELS, PIECES, PIECE_SECONDS, peakDbfs, excerpt, atPeak, count, choose };

@@ -9,11 +9,8 @@
 
 const sampleButton = document.getElementById('sample');
 if (sampleButton) sampleButton.addEventListener('click', () => {
-  if (state.recorder || state.batchRunning) return;
-  ++sourceLoadId;                                 // a file still decoding does not take its place
-  els.file.value = '';
   const clip = TF2Sample.make();
-  mountSource(clip.samples, clip.rate, clip.name);
+  mountClip(clip.samples, clip.rate, clip.name);
 });
 
 /* ------------------------------------------------------------------ */
@@ -41,7 +38,7 @@ function updateMiniPlayer() {
   mini.play.textContent = playing ? '❚❚' : '▶';
   mini.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   mini.seek.max = String(length || 1);
-  if (document.activeElement !== mini.seek || playing) mini.seek.value = String(els.audio.currentTime);
+  mini.seek.value = String(els.audio.currentTime);
   mini.seek.setAttribute('aria-valuetext', `${clockText(els.audio.currentTime)} of ${clockText(length)}`);
   mini.time.textContent = state.processing ? 'Rendering…' : `${clockText(els.audio.currentTime)} / ${clockText(length)}`;
   mini.hear.textContent = `Hear: ${{ wet: 'Rendered', dry: 'Original', real: 'Real take' }[state.abMode]}`;
@@ -54,6 +51,15 @@ if (mini.player && typeof IntersectionObserver !== 'undefined') {
   for (const name of ['tf2:hear', 'tf2:busy']) document.addEventListener(name, updateMiniPlayer);
   mini.play.addEventListener('click', () => { if (els.audio.paused) els.audio.play().catch(() => {}); else els.audio.pause(); });
   mini.seek.addEventListener('input', () => { els.audio.currentTime = Number(mini.seek.value); });
+  // The arrow keys move by a second from where the sound is.
+  mini.seek.addEventListener('keydown', (event) => {
+    const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!by || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    const length = Number.isFinite(els.audio.duration) ? els.audio.duration : 0;
+    els.audio.currentTime = Math.max(0, Math.min(length, els.audio.currentTime + by));
+    updateMiniPlayer();
+  });
   mini.hear.addEventListener('click', cycleAbMode);
 }
 
@@ -71,6 +77,15 @@ const shareText = (v) => (v > 0 && v < 0.05 ? 'under 0.1%' : `${v.toFixed(1)}%`)
 function levelStatus(text, kind = '') {
   micLevel.status.textContent = text;
   micLevel.status.className = `reference-status${kind === 'error' ? ' reference-bad' : ''}`;
+}
+
+// Make a clip of the page's own the source, in place of what is there and of
+// any file still decoding.
+function mountClip(samples, rate, name) {
+  if (state.recorder || state.batchRunning) return;
+  ++sourceLoadId;
+  els.file.value = '';
+  mountSource(samples, rate, name);
 }
 
 // A new source, or a setting the counts depend on: what was found is not its own any more.
@@ -115,7 +130,7 @@ async function findMicLevel() {
       levelRun.jobs.push(job);
       const r = await job.promise;
       if (id !== levelRun.id) return;
-      rows.push({ dbfs, own: dbfs === own, ...TF2MicLevel.count({ samples: r.samples, frames: r.codecInfo.frames, gatedFrames: r.codecInfo.gatedFrames }) });
+      rows.push({ dbfs, own: dbfs === own, ...TF2MicLevel.count({ samples: r.samples, frames: r.codecInfo.frames, gatedFrames: r.codecInfo.gatedFrames, played: x, micGain: opts.micGain }) });
       levelStatus(`Rendering at ${tried.length} levels… ${rows.length} of ${tried.length}`);
     }
   };
@@ -130,25 +145,26 @@ async function findMicLevel() {
   if (id !== levelRun.id) return;
   levelRun.jobs = [];
   rows.sort((a, b) => b.dbfs - a.dbfs);
-  const pick = TF2MicLevel.choose(rows), mine = rows.find((r) => r.own), silence = Math.min(...rows.map((r) => r.unsent));
-  levelRun.result = { source, dbfs: pick.dbfs, peak };
-  const says = (r) => `${shareText(r.clipped)} of it clips and ${shareText(r.unsent - silence)} is lost at the gate`;
-  const change = pick.dbfs - own;
-  levelStatus(pick.own ? `Leave it as it is: with its peaks at ${levelText(own)}, ${says(mine)}.`
+  const pick = TF2MicLevel.choose(rows), mine = rows.find((r) => r.own);
+  if (pick) levelRun.result = { source, dbfs: pick.dbfs, peak };
+  const says = (r) => `${shareText(r.clipped)} of it clips and ${shareText(r.unsent)} is not sent, its pauses included`;
+  const change = pick ? pick.dbfs - own : 0;
+  if (!pick) levelStatus('At none of these levels does the voice gate let any of it through: what the codec can carry of it is too quiet.', 'error');
+  else levelStatus(pick.own ? `Leave it as it is: with its peaks at ${levelText(own)}, ${says(mine)}.`
     : `Play it with its peaks at ${levelText(pick.dbfs)}, ${Math.abs(change).toFixed(1)} dB ${change < 0 ? 'quieter' : 'louder'} than it is: there ${says(pick)}. As it is, at ${levelText(own)}, ${says(mine)}.`);
-  if (!whole) micLevel.status.textContent += ` Found on ${TF2MicLevel.PIECES} pieces of ${TF2MicLevel.PIECE_SECONDS} s spread over it.`;
+  if (!whole) micLevel.status.textContent += ` These shares are of ${TF2MicLevel.PIECES} pieces of ${TF2MicLevel.PIECE_SECONDS} s spread over it, and the whole\u2019s can differ.`;
   micLevel.rows.replaceChildren(...rows.map((r) => {
     const tr = document.createElement('tr');
     if (r === pick) tr.className = 'pick';
     const head = document.createElement('th');
     head.scope = 'row';
     head.textContent = `${levelText(r.dbfs)}${r.own ? ' (as it is)' : ''}${r === pick ? ' · best' : ''}`;
-    tr.append(head, ...[r.clipped, r.unsent - silence].map((v) => { const td = document.createElement('td'); td.textContent = shareText(v); return td; }));
+    tr.append(head, ...[r.clipped, r.unsent].map((v) => { const td = document.createElement('td'); td.textContent = shareText(v); return td; }));
     return tr;
   }));
   micLevel.box.hidden = false;
-  micLevel.load.hidden = pick.own;
-  micLevel.save.hidden = false;
+  micLevel.load.hidden = !pick || pick.own;
+  micLevel.save.hidden = !pick;
   micLevel.run.disabled = false;
   micLevel.run.textContent = 'Find it again';
 }
@@ -163,7 +179,7 @@ const levelledName = () => `${(state.sourceName || 'clip').replace(/\.[^/.]+$/, 
 if (micLevel.panel) {
   micLevel.run.addEventListener('click', findMicLevel);
   micLevel.load.addEventListener('click', () => {
-    if (levelRun.result && !state.recorder) mountSource(levelledSource(), levelRun.result.source.sampleRate, levelledName());
+    if (levelRun.result) mountClip(levelledSource(), levelRun.result.source.sampleRate, levelledName());
   });
   micLevel.save.addEventListener('click', () => {
     if (levelRun.result) saveBlob(TF2Audio.encodeWav(levelledSource(), levelRun.result.source.sampleRate), `${levelledName().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')}.wav`);
