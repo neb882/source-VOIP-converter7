@@ -4967,6 +4967,103 @@ async function speedBatchExport(browser, base) {
   } finally { await context.close(); }
 }
 
+// W4-02: a clip to try the page with, the small player while the player itself
+// is out of view, what the page says of a source the gate sends nothing of,
+// and the level finder.
+async function verifyFirstMinute(browser, base) {
+  console.log('\n[Browser 11] The first minute (W4-02)');
+  const errors = [];
+  for (const [device, viewport] of [['a laptop', { width: 1366, height: 768 }], ['a phone', { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ serviceWorkers: 'block', viewport, acceptDownloads: true });
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(base, { waitUntil: 'domcontentloaded' });
+    const mini = page.locator('#mini-player');
+    check(await mini.isHidden() && await page.locator('#mic-level').isHidden(), `${device}: with nothing loaded there is no small player and no level finder`);
+
+    await page.locator('#sample').click();
+    await waitRendered(page);
+    const loaded = await page.evaluate(() => ({ name: state.sourceName, seconds: state.decodedSource.duration, peak: TF2MicLevel.peakDbfs(state.processedBuffer) }));
+    check(loaded.name === 'sample tune' && Math.abs(loaded.seconds - 9.6) < 1e-9 && loaded.peak > -1, `${device}: one press loads the sample and it renders by itself, loud`, JSON.stringify(loaded));
+    await page.waitForFunction(() => { const r = els.audio.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    check(await mini.isHidden(), `${device}: with the player in view the small one is not shown`);
+
+    // The page's own smooth scroll to the player ends first.
+    await page.evaluate(async () => { for (let last = -1, same = 0; same < 5;) { await new Promise((r) => setTimeout(r, 50)); same = scrollY === last ? same + 1 : 0; last = scrollY; } });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await mini.waitFor({ state: 'visible' });
+    const box = await mini.boundingBox();
+    check(box.x >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, `${device}: scrolled away from the player, the small one is wholly in the window`, JSON.stringify(box));
+    await page.locator('#mini-play').click();
+    await page.waitForFunction(() => !els.audio.paused && els.audio.currentTime > 0.1);
+    check(await page.locator('#mini-play').getAttribute('aria-label') === 'Pause', `${device}: its button plays the page's player and then says Pause`);
+    await page.locator('#mini-hear').click();
+    check(await page.evaluate(() => state.abMode === 'dry' && els.audio.muted && !els.audioDry.muted) && await page.locator('#mini-hear').textContent() === 'Hear: Original', `${device}: its Hear button switches to the original`);
+    await page.locator('#mini-hear').click();
+    const before = await page.evaluate(() => state.renderId);
+    await page.locator('.preset-btn[data-preset="underwater"]').click();
+    await page.waitForFunction((id) => state.renderId > id && renderIdle(), before);
+    await page.waitForFunction(() => !els.audio.paused && els.audio.currentTime > 0, null, { timeout: 5000 }).catch(() => {});
+    const after = await page.evaluate(() => ({ scrollY, paused: els.audio.paused, at: els.audio.currentTime, ended: els.audio.ended, length: els.audio.duration }));
+    check(after.scrollY < 50 && !after.paused, `${device}: a preset pressed while it plays renders and plays on, with no scrolling`, JSON.stringify(after));
+    await page.evaluate(() => { els.audio.pause(); });
+    await page.locator('#mini-seek').evaluate((el) => { el.value = '7'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForFunction(() => /^0:07 \//.test(document.getElementById('mini-time').textContent));
+    check(Math.abs(await page.evaluate(() => els.audio.currentTime) - 7) < 0.05, `${device}: its slider moves the player`);
+    await page.locator('.preset-btn[data-preset="modern"]').click();
+    await page.waitForFunction((id) => state.renderId > id + 1 && renderIdle(), before);
+
+    // The level finder: loud speech is told to play quieter, and the file it gives peaks where it says.
+    await chooseFile(page, { name: 'loud talk.wav', mimeType: 'audio/wav', buffer: loudSpeech(6) });
+    await page.locator('#mic-level summary').click();
+    await page.locator('#mic-level-run').click();
+    await page.locator('#mic-level-save').waitFor({ state: 'visible', timeout: 120000 });
+    const found = await page.evaluate(() => ({ text: document.getElementById('mic-level-status').textContent, dbfs: levelRun.result.dbfs, rows: document.querySelectorAll('#mic-level-rows tr').length, picks: document.querySelectorAll('#mic-level-rows .pick').length }));
+    check(/^Play it with its peaks at −\d+\.0 dBFS, \d+\.\d dB quieter than it is/.test(found.text) && found.rows >= 8 && found.picks === 1, `${device}: the level finder tells loud speech to play quieter and shows each level it tried`, found.text);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#mic-level-save').click()]);
+    const wav = fs.readFileSync(await download.path());
+    let peak = 0;
+    for (let i = 44; i + 1 < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+    check(download.suggestedFilename() === 'loud talk for the mic.wav' && Math.abs(20 * Math.log10(peak / 32768) - found.dbfs) < 0.05, `${device}: the file it gives peaks at that level`, `${(20 * Math.log10(peak / 32768)).toFixed(2)} dBFS`);
+    // A setting the counts do not depend on keeps the result; one they do depend on clears it.
+    await page.evaluate(() => execCommand('volume 0.5'));
+    const kept = await page.evaluate(() => !!levelRun.result);
+    await page.evaluate(() => { execCommand('volume 1'); execCommand('voice_maxgain 3'); });
+    check(kept && await page.evaluate(() => !levelRun.result && document.getElementById('mic-level-status').textContent === ''), `${device}: a changed volume keeps what was found, a changed voice_maxgain clears it`);
+    await page.evaluate(() => execCommand('voice_maxgain 10'));
+    await page.locator('#mic-level-run').click();
+    await page.locator('#mic-level-load').waitFor({ state: 'visible', timeout: 120000 });
+    await page.evaluate(() => { window.__sourceBefore = state.decodedSource; });
+    await page.locator('#mic-level-load').click();
+    await page.waitForFunction(() => state.decodedSource !== window.__sourceBefore && state.renderedSource === state.decodedSource && renderIdle());
+    const at = await page.evaluate(() => ({ name: state.sourceName, peak: TF2MicLevel.peakDbfs(state.decodedSource.getChannelData(0)), cleared: !levelRun.result }));
+    check(at.name === 'loud talk for the mic' && Math.abs(at.peak - found.dbfs) < 0.01 && at.cleared, `${device}: "Load it at this level" makes it the source and renders it`, JSON.stringify(at));
+
+    // A source the gate sends nothing of.
+    const faint = wavTone(2);
+    for (let i = 44; i < faint.length; i += 2) faint.writeInt16LE(Math.round(faint.readInt16LE(i) / 50), i);
+    await chooseFile(page, { name: 'faint.wav', mimeType: 'audio/wav', buffer: faint });
+    const status = await renderStatus(page), kind = await page.locator('#render-status').getAttribute('class');
+    check(/^Nothing was sent: the source is too quiet for the voice gate/.test(status) && /Its peak is -4[78]\.\d dBFS/.test(status) && /\bwarn\b/.test(kind), `${device}: a source too quiet for the gate is said to be, not "Rendered in"`, status);
+    await chooseFile(page, { name: 'none.wav', mimeType: 'audio/wav', buffer: Buffer.concat([wavTone(1).subarray(0, 44), Buffer.alloc(96000)]) });
+    check(/^Nothing was sent: the source is silent/.test(await renderStatus(page)), `${device}: and a silent one is said to be silent`);
+    await chooseFile(page, { name: 'fine.wav', mimeType: 'audio/wav', buffer: wavTone(1) });
+    check(/^Rendered in/.test(await renderStatus(page)) && !/\bwarn\b/.test(await page.locator('#render-status').getAttribute('class')), `${device}: the next source that is sent has the usual line back`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${device}: nothing makes the page scroll sideways`);
+    await context.close();
+  }
+  check(errors.length === 0, 'the first minute has no page errors', errors.join('; '));
+}
+// wavSpeech brought near full scale.
+function loudSpeech(seconds) {
+  const wav = wavSpeech(seconds);
+  let peak = 1;
+  for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+  for (let i = 44; i < wav.length; i += 2) wav.writeInt16LE(Math.round(wav.readInt16LE(i) * 32000 / peak), i);
+  return wav;
+}
+
 async function verifySpeed(browser, base) {
   console.log('\n[Browser 10] Speed with the same samples (W4-01b): the kept worker, Cancel, the meter after the result, progress, the stages, the first seconds');
   for (const part of [speedOneWorker, speedLateMeter, speedCancel, speedCancelUnanswered, speedKeptLost, speedQueuedCancel, speedCaptureChannel, speedProgress, speedStages,
@@ -5536,6 +5633,7 @@ async function main() {
     await verifySampleRateMatrix(browser, base);
     await verifyNativeRate(browser, base);
     await verifySpeed(browser, base);
+    await verifyFirstMinute(browser, base);
 
     console.log(`\n${passed} browser checks passed`);
   } finally {

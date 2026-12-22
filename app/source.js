@@ -47,6 +47,7 @@ function mountSource(mono, sampleRate, name, left = null, { render = true, video
   if (els.audioDry) { els.audioDry.pause(); els.audioDry.removeAttribute('src'); els.audioDry.load(); }
   clearReferenceTake();
   if (els.reference) els.reference.hidden = false;
+  document.dispatchEvent(new Event('tf2:source'));
   state.abMode = 'wet';
   setAbMutes();
   updateAbButtons();

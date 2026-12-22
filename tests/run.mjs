@@ -49,6 +49,7 @@ export const SUITES = [
   ['filerate', 'units', ['tests/filerate.verify.mjs']],
   ['meter', 'units', ['tests/meter.verify.mjs']],
   ['video', 'units', ['tests/video.verify.mjs']],
+  ['first-minute', 'units', ['tests/first-minute.verify.mjs']],
   ['demo', 'units', ['tests/demo.verify.mjs']],
   ['output-stage', 'units', ['tests/output-stage.verify.mjs']],
   ['voice-channel', 'units', ['tests/voice-channel.verify.mjs']],

@@ -154,7 +154,7 @@ function roomSummary() {
 function positionDetail(key) {
   const p = LISTENER_POSITIONS[key];
   if (key === 'manual') return 'The number, or the automatic room\'s measures, in the advanced controls (Listener room & output).';
-  if (!p || !p.room) return `${p ? p.variable : 'dsp_slow_cpu 1'}: the game's lowest Sound quality turns rooms off. No room is what Set B shows.`;
+  if (!p || !p.room) return `${p ? p.variable : 'dsp_slow_cpu 1'}: the game's lowest Sound quality turns rooms off, so the voice has no echo.`;
   if (p.room.preset !== undefined) {
     return `The map's soundscape sets dsp_room ${p.room.preset} (${DSP_PRESETS[p.room.preset].name}): `
       + `${roomShare(p.room.preset)}/256 of the voice to the room.`;

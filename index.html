@@ -33,6 +33,7 @@
       <div class="upload-row">
         <input id="file" type="file" accept="audio/*,video/*,.mkv,.dem" multiple aria-label="Audio or video file or TF2 demo to render (choose several to batch them)" aria-describedby="drop-hint">
         <span id="drop-hint" class="drop-hint">or drop a file anywhere on the page</span>
+        <button id="sample" type="button" title="No file at hand? Load a short tune made by this page: plucked strings, a pause, and sung vowels">🎵 Try a sample</button>
         <select id="demo-speaker" class="demo-speaker" hidden aria-label="Speaker in the demo" title="Whose voice to take from the demo"></select>
         <button id="mic" type="button" title="Record from microphone (+voicerecord)">🎤 Record</button>
         <button id="live-toggle" type="button" aria-pressed="false" title="Live monitor: hear your microphone through the TF2 voice chain in real time, with the current settings (use headphones)">🎧 Live</button>
@@ -457,6 +458,20 @@
       <!-- Hidden real-take twin, likewise, once a take is loaded and aligned. -->
       <audio id="preview-real" hidden></audio>
 
+      <details id="mic-level" class="reference mic-level" hidden>
+        <summary>How loud to play it into the game</summary>
+        <p class="reference-help">Played too loud into your microphone, the game clips it. Played too quiet, Steam does not send it. This renders the source at eight levels with the codec and gains set above and finds the level where both are small. It leaves out the room, the volume and the network. The level is the one Steam gets, so a volume slider or a microphone boost on the way moves it.</p>
+        <div class="reference-controls">
+          <button id="mic-level-run" class="button-quiet" type="button">Find the level</button>
+          <button id="mic-level-load" class="button-quiet" type="button" hidden title="Load the source at this level in place of the one loaded, and render it">Load it at this level</button>
+          <button id="mic-level-save" class="button-quiet" type="button" hidden title="The source at this level, as the game's microphone would get it: one channel, 16-bit WAV at the source's rate">Download it for the mic (WAV)</button>
+        </div>
+        <p id="mic-level-status" class="reference-status" role="status"></p>
+        <div class="meter-scroll" tabindex="0" role="region" aria-label="What each level does" hidden id="mic-level-box">
+          <table class="mic-level-table"><thead><tr><th scope="col">Peak</th><th scope="col" title="Share of the render's samples at the clip">Clipped</th><th scope="col" title="Share of the sound the gate holds back, beyond the source's own silence">Lost at the gate</th></tr></thead><tbody id="mic-level-rows"></tbody></table>
+        </div>
+      </details>
+
       <details id="reference" class="reference" hidden>
         <summary>Compare with a real TF2 take</summary>
         <p class="reference-help">Record this source through TF2 with <code>voice_loopback 1</code> (steps in <a href="https://github.com/neb882/source-VOIP-converter7/blob/main/tests/testsignal/README.md" target="_blank" rel="noopener">tests/testsignal</a>) and load the recording here. The source is found in it and the take is lined up automatically, offset and clock drift corrected. It then plays as a third version under Hear and appears in the views and the meter. Render with the settings it was recorded with (<code>volume</code>, <code>voice_scale</code>, …) for a fair comparison.</p>
@@ -513,6 +528,14 @@
     </footer>
   </main>
 
+  <!-- The player again, small, at the foot of the window while the player itself is out of view (app/listen.js). -->
+  <div id="mini-player" class="mini-player" role="group" aria-label="Player" hidden>
+    <button id="mini-play" type="button" aria-label="Play" title="Play or pause (Space)">▶</button>
+    <input id="mini-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position in the render">
+    <span id="mini-time" class="mini-time">0:00 / 0:00</span>
+    <button id="mini-hear" type="button" title="Switch between the render and the original (B)">Hear: Rendered</button>
+  </div>
+
   <script src="constants.js"></script>
   <script src="steam-sender.js"></script>
   <script src="capture-converter.js"></script>
@@ -539,6 +562,8 @@
   <script src="video.js"></script>
   <script src="filerate.js"></script>
   <script src="demo.js"></script>
+  <script src="sample-clip.js"></script>
+  <script src="mic-level.js"></script>
   <script src="app/core.js"></script>
   <script src="app/rooms.js"></script>
   <script src="app/console.js"></script>
@@ -548,6 +573,7 @@
   <script src="app/realtake.js"></script>
   <script src="app/visualizer.js"></script>
   <script src="app/netgraph.js"></script>
+  <script src="app/listen.js"></script>
   <script src="app/boot.js"></script>
   <script src="live.js"></script>
   <script src="batch.js"></script>
