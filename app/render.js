@@ -724,9 +724,10 @@ const secondsText = (s) => `${s.toFixed(1)} s`;
 const nothingSent = (codecInfo) => !!codecInfo && codecInfo.backend !== 'demo' && codecInfo.frames > 0 && codecInfo.gatedFrames >= codecInfo.frames;
 // `channel`: the channel the render took from a stereo source, which is what
 // the gate heard.
+// What the game's microphone gets of a source, in words.
+const heardPart = (source, channel) => (captureSource(source, channel) !== source ? `the ${channel} channel, which the game's microphone gets,` : 'the source');
 function nothingSentText(source, channel) {
-  const heard = captureSource(source, channel), peak = TF2MicLevel.peakDbfs(heard.getChannelData(0));
-  const part = heard !== source ? `the ${channel} channel, which the game's microphone gets,` : 'the source';
+  const peak = TF2MicLevel.peakDbfs(captureSource(source, channel).getChannelData(0)), part = heardPart(source, channel);
   if (peak === -Infinity) return `Nothing was sent: ${part} is silent, so there is nothing to hear.`;
   return `Nothing was sent: what the codec can carry of ${part} is too quiet for the voice gate, so the game would play silence. Its peak is ${peak.toFixed(1)} dBFS. “How loud to play it into the game”, below, looks for a level that gets through.`;
 }

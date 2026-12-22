@@ -382,15 +382,17 @@ sound reaches the microphone decides much of what others hear. **How loud to pla
 `mic-level.js`) looks for the level where little of either happens.
 - It renders the source with its peaks at −3 to −24 dBFS in steps of 3 dB, and at its own level. The codec, the gate and
   the gains are the page's. It leaves out the room, `volume`, loss and jitter.
-- A source longer than 32 s is judged on eight pieces of 4 s spread over it (chosen). On 15 private sources of 60 to 250 s,
+- A source longer than 32 s is judged on eight pieces of 4 s spread over it. A piece that falls on a spot over 20 dB
+  quieter than the loudest of its own eighth of the source is moved there (all chosen). On 15 private sources of 60 to 250 s,
   three songs and a speech recording whole and cut, they gave the whole's level in 14 and a level 3 dB from it in the
-  other. At the level found the table's shares were up to 8 points from the whole's, 2 in the mean (measured on the
+  other. At the level found the table's shares were up to 9 points from the whole's, 2 in the mean (measured on the
   model).
 - The table gives for each level the share of the sound that clips, in the render or at the microphone, whichever is
   larger, and the share that is not sent. The source's own pauses are in the second share at every level.
 - The level with the least of the two together is marked. Between levels within half a percent of it the loudest is taken
   (chosen).
-- When no level gets anything through the gate the page says so and gives none. A sound with nothing under 12 kHz is one.
+- When no level gets anything through the gate the page says so and gives none. A tone at 17 kHz is one: the codec does not
+  carry it.
 - **Load it at this level** makes the levelled sound the source and renders it. **Download it for the mic (WAV)** saves
   it: one channel, 16 bits, at the source's rate.
 

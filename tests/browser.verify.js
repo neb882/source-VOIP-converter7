@@ -5013,6 +5013,8 @@ async function verifyFirstMinute(browser, base) {
     await page.locator('#mini-seek').focus();
     await page.evaluate(() => { els.audio.currentTime = 3; });
     await page.waitForFunction(() => !els.audio.seeking);
+    const follows = await page.waitForFunction(() => Math.abs(document.getElementById('mini-seek').value - 3) < 0.05, null, { timeout: 5000 }).then(() => true, () => false);
+    check(follows, `${device}: its slider follows the player while it has the focus`);
     await page.keyboard.press('ArrowRight');
     const right = await page.evaluate(() => els.audio.currentTime);
     await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
@@ -5087,7 +5089,7 @@ async function verifyFirstMinute(browser, base) {
   const sides = (left, right) => { const wav = wavStereo(3); for (let i = 44; i < wav.length; i += 4) { wav.writeInt16LE(Math.round(wav.readInt16LE(i) * left), i); wav.writeInt16LE(Math.round(wav.readInt16LE(i + 2) * right), i + 2); } return wav; };
   await chooseFile(page, file('right only.wav', sides(0, 1)));
   const silentLeft = await renderStatus(page), silentFound = await find();
-  check(/^Nothing was sent: the left channel, which the game's microphone gets, is silent/.test(silentLeft) && silentFound.text === 'The source is silent.', 'with sound on the right side alone the page says the left channel is silent, and so does the level finder', silentLeft);
+  check(/^Nothing was sent: the left channel, which the game's microphone gets, is silent/.test(silentLeft) && silentFound.text === 'The left channel, which the game\'s microphone gets, is silent.', 'with sound on the right side alone the page says the left channel is silent, and so does the level finder', silentLeft);
   await chooseFile(page, file('faint left.wav', sides(0.02, 1)));
   const faintLeft = await renderStatus(page), leftPeak = await page.evaluate(() => TF2MicLevel.peakDbfs(captureSource(state.decodedSource, 'left').getChannelData(0)).toFixed(1));
   check(faintLeft.includes(`Its peak is ${leftPeak} dBFS`) && Number(leftPeak) < -40, 'the peak it names is the captured channel\'s, not the mix\'s', `${leftPeak} dBFS`);
@@ -5105,6 +5107,16 @@ async function verifyFirstMinute(browser, base) {
   const pieces = await find(), whole = await page.evaluate(() => TF2MicLevel.count({ samples: state.processedBuffer, frames: 1, gatedFrames: 0 }).clipped);
   const own = Number.parseFloat((pieces.rows.find((r) => /as it is/.test(r[0])) || [])[1]);
   check(/These shares are of 8 pieces of 4 s/.test(pieces.text) && Math.abs(own - whole) < 1.5, 'a sound over 32 s is judged on eight pieces at the whole sound\'s level', `${own}% clipped as it is, ${whole.toFixed(1)}% in its render`);
+
+  // A long source with its sound where no evenly spread piece falls: 60 s, 1.5 s of tone 13 s in.
+  await page.evaluate(() => {
+    const x = new Float32Array(60 * 48000);
+    for (let i = 13 * 48000; i < 14.5 * 48000; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * 330 * i / 48000);
+    mountSource(x, 48000, 'sparse');
+  });
+  await page.waitForFunction(() => state.renderedSource === state.decodedSource && renderIdle());
+  const sparse = await find();
+  check(/^Rendered in/.test(await renderStatus(page)) && sparse.result && sparse.rows.every((r) => Number.parseFloat(r[2]) < 100), 'a long source that is mostly silent is judged on its sound', sparse.text);
 
   // One bump far over quiet talk: the talk is not sent at any level, and the page may not say that nothing is lost.
   const bump = wavSpeech(6);

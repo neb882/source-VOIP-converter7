@@ -7,7 +7,8 @@
  *   LEVELS                    the peaks tried, dBFS
  *   peakDbfs(samples)         the highest sample, dBFS (-Infinity for silence)
  *   excerpt(samples, rate)    what is rendered: the sound, or of a longer one
- *                             PIECES pieces spread over it, PIECE_SECONDS each
+ *                             PIECES pieces spread over it, PIECE_SECONDS
+ *                             each, none left on a quiet spot (QUIET)
  *   atPeak(samples, dbfs)     a copy with its highest sample there
  *   count(render)             { clipped, unsent } in percent, of one render's
  *                             { samples, volume, frames, gatedFrames } and
@@ -24,6 +25,9 @@
   // private sources of 60 to 250 s, eight of 4 s gave the whole's level in 14
   // and three of 8 s in 11 (measured on the model).
   const PIECES = 8, PIECE_SECONDS = 4;
+  // A piece whose peak is this far under the peak of its own eighth of the
+  // sound has missed what is there, and is moved to that peak (chosen: 20 dB).
+  const QUIET = 0.1;
   // A sample counts as clipped within 2% of the most the render can reach
   // (the clip is flat at 44,100 Hz; the step to the device's rate rounds it).
   const AT_CLIP = 0.98;
@@ -40,7 +44,14 @@
     if (samples.length <= PIECES * piece) return samples.slice();
     const out = new Float32Array(PIECES * piece);
     for (let i = 0; i < PIECES; i++) {
-      const from = Math.round((samples.length - piece) * i / (PIECES - 1));
+      const lo = Math.ceil(samples.length * i / PIECES), hi = Math.floor(samples.length * (i + 1) / PIECES);
+      let from = Math.round((samples.length - piece) * i / (PIECES - 1));
+      const peak = peakOf(samples.subarray(lo, hi));
+      if (peakOf(samples.subarray(from, from + piece)) < QUIET * peak) {
+        let at = lo;
+        while (Math.abs(samples[at]) < peak) at++;
+        from = Math.max(lo, Math.min(hi - piece, at - (piece >> 1)));
+      }
       out.set(samples.subarray(from, from + piece), i * piece);
     }
     return out;

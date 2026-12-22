@@ -750,6 +750,8 @@ console.log('\n[Demo] Counting packets, and nothing else');
     `${m.gaps.join(' ')}, ${m.lost} lost in ${m.lossRuns}`);
   // A pause of 30 ticks is inside a phrase; a skip of 1000 numbers is a new count, not a loss; a speaker at another rate is left out.
   const [n] = stats.demoStats(D.parse(demoFile([{ tick: 1, messages: [msg.voiceInit('steam')] }, at(100, [{ frames: frames(0, 8) }]), at(130, [{ frames: frames(8, 3) }]), at(134, [{ frames: frames(1011, 3) }])])));
+  const [late] = stats.demoStats(D.parse(demoFile([{ tick: 1, messages: [msg.voiceInit('steam')] }, at(100, [{ frames: frames(0, 8) }]), at(142, [{ frames: frames(8, 3) }])])));
+  check('a pause of 42 ticks opens a phrase', isDeepStrictEqual([late.openings, late.later], [[8, 3], []]), JSON.stringify(late.openings));
   check('a pause of 30 ticks does not open a phrase, and a skip of 1000 numbers is no loss', isDeepStrictEqual([n.openings, n.later, n.gaps, n.lost], [[8], [3, 3], [30, 4], 0]), JSON.stringify(n));
   const other24 = (rate, codec) => ({ codec, rate, packets: [{ kind: 'opus', m: 0, tick: 1, seq: 0 }] });
   check('only Steam voice at 24,000 Hz is counted', stats.demoStats({ speakers: [other24(24000, 'steam'), other24(48000, 'steam'), other24(24000, 'vaudio_celt')] }).length === 1);
@@ -760,20 +762,32 @@ console.log('\n[Demo] Counting packets, and nothing else');
   const lengths = Array.from({ length: 40 }, (_, i) => 5 + (i * 17) % 56), speaker = (seed, options = {}) => ({ later: stats.modelMessages(options, lengths, seed), phrases: lengths });
   const made3 = [901, 902, 903].map((seed) => speaker(seed)), total = lengths.reduce((a, b) => a + b, 0);
   check('the sender is given phrases of about the length asked for', made3.every((s) => Math.abs(s.later.length / total - 1) < 0.12), made3.map((s) => `${s.later.length} of ${total}`).join(', '));
+  // The sender's openings are left out as a demo's are: a later message holds what one or two reads bring, never an opening's 8.
+  check('no opening of the sender\'s is taken for a later message', made3.every((s) => Math.max(...s.later) < 8), made3.map((s) => Math.max(...s.later)).join(' '));
   const own = stats.orderAgainstModel(made3), least = Math.max(...own.own);
   check('speakers who send as the model does are as near to it as its own draws are, nearest to the clock that made them, and far from it when shuffled',
     own.clocks[0] <= 1.3 * least && own.clocks[0] < 0.6 * own.clocks[2] && own.nearest[0] === 3 && own.shuffled > 3 * least, `${own.clocks.map((v) => v.toFixed(3)).join(', ')}; own draws to ${least.toFixed(3)}; shuffled ${own.shuffled.toFixed(3)}`);
+  const draw = (d) => made3.map((s, i) => stats.modelMessages({}, lengths, 1 + d * 3 + i));
+  check('a draw is held against the other draws, itself left out', own.own[0] === stats.distance(stats.triples(draw(0)), stats.triples(Array.from({ length: 11 }, (_, d) => draw(d + 1)).flat())), own.own[0].toFixed(4));
   // What finding 34 first got wrong: a sender that never pauses is no measure for speakers who do.
   const unbroken = stats.triples(Array.from({ length: 12 }, (_, i) => stats.modelMessages({}, [2000], i + 1)));
   const wrong = stats.distance(stats.triples(made3.map((s) => s.later)), unbroken);
   check('and unbroken sound is no measure for them: the same speakers are further from it than from phrases like theirs', wrong > 1.3 * own.clocks[0], `${wrong.toFixed(3)} against ${own.clocks[0].toFixed(3)}`);
   const slow = [911, 912].map((seed) => speaker(seed, { fps: 60 })), at294 = stats.orderAgainstModel(slow), at60 = stats.orderAgainstModel(slow, { fps: 60 });
-  check('a sender whose game runs at 60 frames a second is told from one at 294, and --fps is what finds it', at60.clocks[0] < 0.5 * at294.clocks[0] && at60.clocks[0] <= 1.3 * Math.max(...at60.own), `${at294.clocks[0].toFixed(3)} at 294, ${at60.clocks[0].toFixed(3)} at 60`);
+  check('a sender whose game runs at 60 frames a second is told from one at 294', at60.clocks[0] < 0.5 * at294.clocks[0] && at60.clocks[0] <= 1.3 * Math.max(...at60.own), `${at294.clocks[0].toFixed(3)} at 294, ${at60.clocks[0].toFixed(3)} at 60`);
   const run = (...a) => execFileSync(process.execPath, [fileURLToPath(new URL('./demovoice/packet-stats.mjs', import.meta.url)), ...a], { encoding: 'utf8' });
   const text = run(fileURLToPath(fixture), '--each', '--model') + run(fileURLToPath(fixture), '--json', '--each');
   check('what the tool prints holds no SteamID, no server or player name and no file name', !/4503603922337|\d{15,}|Synthetic|synthetic|ctf_|\.dem/.test(text) && /4 openings, 1 later message/.test(text), text.split('\n')[1]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tf2ve-stats-'));
   try {
+    // The command on a demo of one phrase of 41 messages, 3 frames each: --fps reaches the sender, and is not read as a demo.
+    const longer = path.join(dir, 'longer.dem');
+    fs.writeFileSync(longer, demoFile([{ tick: 1, messages: [msg.voiceInit('steam')] }, at(100, [{ frames: frames(0, 8) }]), ...Array.from({ length: 40 }, (_, i) => at(104 + 4 * i, [{ frames: frames(8 + 3 * i, 3) }]))]));
+    const list = stats.demoStats(D.parse(new Uint8Array(fs.readFileSync(longer)))), said = run(longer, '--model', '--fps', '60'), plain = run(longer, '--model');
+    const first = (fps) => `  ${stats.orderAgainstModel(list, { fps }).clocks[0].toFixed(3)}  the default clock`;
+    check('--fps on the command line sets the sender\'s frame rate and nothing else', /^1 demo, 1 read/m.test(said) && said.includes('its game at 60 frames a second') && said.includes(first(60)) && plain.includes(first()) && first(60) !== first(), `${first(60).trim().slice(0, 5)} at 60, ${first().trim().slice(0, 5)} at 294`);
+    const wrongly = [['--fps', '5'], ['--fps', '1200'], ['--fps'], ['--fps=60'], ['--modle']].map((a) => spawnSync(process.execPath, [fileURLToPath(new URL('./demovoice/packet-stats.mjs', import.meta.url)), longer, '--model', ...a], { encoding: 'utf8' }));
+    check('a rate the sender cannot run at, or an option it does not know, gives the usage line and nothing else', wrongly.every((r) => r.status === 2 && r.stdout === '' && /^node tests\/demovoice\/packet-stats\.mjs <demo>.*\n$/.test(r.stderr)), wrongly.map((r) => r.status).join(' '));
     const bad = path.join(dir, 'someone.dem');
     fs.writeFileSync(bad, 'not a demo');
     const mixed = run(fileURLToPath(fixture), bad, '--each');

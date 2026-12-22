@@ -167,10 +167,11 @@ function modelReport(list, fps) {
   return lines.join('\n');
 }
 
+const FLAGS = ['--each', '--model', '--fps', '--json'];
 function main(argv) {
   const at = argv.indexOf('--fps'), fps = at < 0 ? undefined : Number(argv[at + 1]);
-  const files = argv.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)), each = argv.includes('--each'), json = argv.includes('--json'), model = argv.includes('--model');
-  if (!files.length || (at >= 0 && !(fps > 0))) { console.error('node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--fps 294] [--json]'); return 2; }
+  const files = argv.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)), unknown = argv.some((a) => a.startsWith('--') && !FLAGS.includes(a)), each = argv.includes('--each'), json = argv.includes('--json'), model = argv.includes('--model');
+  if (!files.length || unknown || (at >= 0 && !(fps >= 10 && fps <= 1000))) { console.error('node tests/demovoice/packet-stats.mjs <demo> [<demo> ...] [--each] [--model] [--fps 10 to 1000] [--json]'); return 2; }
   const list = [], perDemo = [];
   let bad = 0;
   files.forEach((file, i) => {

@@ -115,7 +115,7 @@ async function findMicLevel() {
   const id = levelRun.id, opts = levelOptions();
   levelRun.key = JSON.stringify(opts);
   const mono = captureSource(source, opts.captureChannel).getChannelData(0), own = TF2MicLevel.peakDbfs(mono), peak = 10 ** (own / 20);
-  if (own === -Infinity) { levelStatus('The source is silent.', 'error'); return; }
+  if (own === -Infinity) { levelStatus(`${heardPart(source, opts.captureChannel).replace(/^t/, 'T')} is silent.`, 'error'); return; }
   const part = TF2MicLevel.excerpt(mono, source.sampleRate), whole = part.length === mono.length;
   // The file's own level is tried too, so the two can be compared.
   const near = TF2MicLevel.LEVELS.find((d) => Math.abs(d - own) < 0.5);
@@ -149,7 +149,7 @@ async function findMicLevel() {
   if (pick) levelRun.result = { source, dbfs: pick.dbfs, peak };
   const says = (r) => `${shareText(r.clipped)} of it clips and ${shareText(r.unsent)} is not sent, its pauses included`;
   const change = pick ? pick.dbfs - own : 0;
-  if (!pick) levelStatus('At none of these levels does the voice gate let any of it through: what the codec can carry of it is too quiet.', 'error');
+  if (!pick) levelStatus(`At none of these levels does the voice gate let any of ${whole ? 'it' : 'the pieces tried'} through: what the codec can carry of ${whole ? 'it' : 'them'} is too quiet.`, 'error');
   else levelStatus(pick.own ? `Leave it as it is: with its peaks at ${levelText(own)}, ${says(mine)}.`
     : `Play it with its peaks at ${levelText(pick.dbfs)}, ${Math.abs(change).toFixed(1)} dB ${change < 0 ? 'quieter' : 'louder'} than it is: there ${says(pick)}. As it is, at ${levelText(own)}, ${says(mine)}.`);
   if (!whole) micLevel.status.textContent += ` These shares are of ${TF2MicLevel.PIECES} pieces of ${TF2MicLevel.PIECE_SECONDS} s spread over it, and the whole\u2019s can differ.`;

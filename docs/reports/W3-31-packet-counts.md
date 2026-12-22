@@ -7,8 +7,9 @@
 
 - **21 speakers on 10 public servers send as the model does** (measured): the shares of message sizes are within about a
   point of the sender's, and their order is no further from it than the sender's own draws, or barely.
-- **Two of the 13 with enough messages send faster.** The sender's clock gives their packets at 60 frames a second, and
-  the same at 40, and not at 62, 66 or 294 (measured). That their games ran at such a rate is inferred.
+- **Two of the 13 with enough messages send faster.** The sender's clock gives their packets at 20, 40, 60 and
+  80 frames a second, which the counts cannot tell apart, and not at 30, 50, 62, 66, 75, 100 or 294 (measured). That their
+  games ran at such a rate is inferred.
 - **Voice loss on the way to the server is rare here:** 69 of 38,674 frames, nearly all one speaker's (measured).
 - **Arrival times cannot be taken from most of these demos.** Their server wrote two ticks at a time (inferred), so
   the demos say nothing about jitter.
