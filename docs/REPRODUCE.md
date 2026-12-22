@@ -699,6 +699,10 @@ measured, the same table); it is inferred to be the take that had 22.3 packets a
 table), and 22.3 / 44100 is 506 (computed; finding 24's 505 is that figure or an earlier reading, inferred, as its
 note says).
 
+*Corrected 2026-12-22 (W3-30): that take did not have 22.3 packets a second. The packets read out of it come at the usual
+rate (measured, private; finding 24's note of that date), and why its clock reads +510 is not known. `--packets` is
+still for a take whose packets you have counted yourself.*
+
 *Corrected 2026-11-14: since AC-01 the table of [ACCURACY.md](ACCURACY.md) is on the game's voice queue, where the
 clock reads near 0, and this check renders on the file's own timing. The +397 to +416 and the +510 above are that
 table as it stood on 2026-11-12, on the file's own timing (in the repository's history). ACCURACY.md's section

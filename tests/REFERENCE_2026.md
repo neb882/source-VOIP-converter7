@@ -1511,6 +1511,8 @@ Steam hands voice out in about 17.8 packets a second (finding 25), so playback g
 
 *Corrected by RP-01a (2026-11-13): that take's clock is +510 parts in a million in the accuracy suite's reading (measured; `take3_voice_maxgain_1` in the table of `docs/ACCURACY.md`). 22.3 packets a second over 44,100 samples a second is 506 (computed). The 505 above is that figure or an earlier reading of the take (inferred; the record does not say which).*
 
+*Corrected by W3-30 (2026-12-22): the take did not have 22.3 packets a second. That figure was worked back from the clock's reading (inferred from the reports: none counts the packets). Read out of the recording by finding 33's method, its packets are of the usual sizes: 11, 13, 66 and 9% of 1, 2, 3 and 4 frames over 254 packets (measured, private). With no packets assumed, the voice's delay falls by 403 to 412 parts in a million in four of the five unbroken stretches of over 1.5 s, as it does in the default take (408 to 417; measured). The fifth reads 619, inside a phrase the method does not trust. So the suite's +499 to +510 on that take is a matter of its one line through the whole take, not of the packets. What bends the line there is not known.*
+
 *Added 2026-11-14 (AC-01): the 403 ppm above is the suite's reading when it rendered every take on the file's own timing. Since AC-01 it renders Steam voice on the game's voice queue, as the page does by default, where the dropped sample of every packet and the queue's skips are in the render too, so its clock reads near 0 (the orchestrator's private run of 2026-11-14, measured: `docs/ACCURACY.md`, "Every take on the game's voice queue").*
 
 ### 25. Steam's packets as the receiver gets them
@@ -1522,6 +1524,8 @@ Measured in Set G's logs and Set D's demo. Finding 28 gives the sender's rule th
 - **After the spurt's last sound** comes the silence record, 3 to 5 ticks later: 62.5 ms in 39 of 47 and 31.25 ms in the rest.
 - **A key press can send an empty packet**, which opens a channel by itself (3 in Set G). It is the end marker of a spurt that the key's release cut short (read, finding 28). Speech that follows within that channel's wait starts early by the time already waited (logged once).
 - **The engine adds nothing** (read, W3-03). Once a tick it asks Steam for voice and sends whatever comes as one message, which leaves with the client's next regular packet. The server relays each message to each listener and merges or re-times nothing.
+
+*Added 2026-12-22 (W3-31): the shares above come from one sender's PC. Finding 34 counts them for 21 other speakers.*
 
 ### 26. The gain law, as the engine has it, verified sample for sample
 
@@ -1620,6 +1624,7 @@ Since W3-11b the live chain for `steam` runs this sender too, timed on the sampl
 **Corrected 2026-11-10 (W3-11b).** This paragraph said "The live chain still runs the frame gate of finding 12 until W3-11b, which also takes the key-press rules." W3-11b put the live chain on the sender; the key-press rules went to W3-11c.
 
 **The capture's phase against the sound (W3-21, 2026-11-13).** Steam's capture runs free of whatever is played into it (inferred). What was read is that Steam's code rounds nothing to steps and takes whatever the read position gained since the last read; how that position moves is inferred (`docs/reports/W3-16-second-read.md`); one phase through a whole session is measured on Set D alone. Until W3-21 the sender cut its steps from the render's first sample, so in a render every edge of a test signal on a multiple of 31.25 ms fell on a step's edge, which in a real session happens only by chance.
+  *Added 2026-12-22 (W3-30, measured, private): one phase holds through each of nine recordings, Set D's two among them (finding 33). Set D's two recordings, made on two PCs, give 314 and 324 for the 318 above.*
 - **Measured against the packets of Set D's session** (private; numbers only): at the eight 1 s bursts before the signal's 440 ms pauses Steam sent 79.63 frames a phrase in the mean, and the gap from a phrase's last sound packet to the next phrase's first was 37.5 ticks. The sender as built before W3-21 gave 78.45 frames and 39.67 ticks; with the source moved 318 samples against its steps it gave 79.82 and 37.86 (measured on the model).
 - **What those two means show, and what they do not.** They show a phase other than zero. They cannot tell 318 samples from its mirror or from a uniform draw: in the order's second read, a lead of 318 gave 79.903 frames and 37.810 ticks, a lead of 432 gave 79.903 and 37.788, and the seeded draw 79.871 and 37.833, against the demo's 79.63 and 37.5 (measured on the model by the second reader; not run again here). The value 318 and its side rest on the spurts' start offset alone: ten of the demo's spurts start at one offset of 126 samples from the signal's marks (inferred from that offset).
 - **The rule since W3-21.** The clock's capture draw `c0`, 0 to 31.25 ms, is the clock's own uniform draw (chosen; W3-16 fitted only the 13 ms of lateness). It sets `lead = (750 - round(c0 x 24000)) mod 750`. That tie is chosen too: nothing read or measured ties the capture's phase to the clock's first read; `c0` is a source of one uniform number that draws nothing new. The sender reads `lead` zeros before the source's first sample, so the steps' edges lie `c0` after the multiples of 31.25 ms of the source. The reads' times counted from the render's start, which set the ticks, are less `lead / 24000` s, so a step is still ready `c0` plus its lateness after its last sample. Steam's own clock, which sets the hold's float grid, is not shifted. Positions are in samples of the source. The clock draws what it drew before; a caller's clock has a lead of 0 unless it is given one.
@@ -1913,6 +1918,58 @@ Until W3-17c the app had its own room code, which was not the engine's (W3-15): 
 
 Its default is no room, which is Set B's state and what the game gives at Sound quality: Low; a render with no room runs nothing of the room. Order W3-17 replaced the room code in four parts: part a the module, part b the automatic room's build, part c the render, part d the page and the live chain.
 
+### 33. Steam's packets can be read out of a recording
+
+Measured 2026-12-22 (W3-30; `tests/packets/`). The recordings are private: only numbers are here.
+
+**How.** The game leaves out one sample of every packet (finding 24). So at each packet's start the voice in a recording comes 1.088 samples earlier, at 48,000 Hz, against a render of the same source on the file's own timing. Steam's capture steps are 750 samples and its frames 480 at 24,000 Hz (finding 28), so after K steps a phrase has sent floor((2400 + 750 K) / 480) frames, and about a third of the frame edges can never be a packet's start. The method finds the one phase of the steps that fits the whole take, then the best packets of each phrase.
+
+**How well.** An edge between two frames that both could be measured is right when the method says rightly whether a packet starts there.
+
+| Take | Edges | Right | What it is |
+| --- | ---: | ---: | --- |
+| two renders of speech on the game's queue, noise added at -50 dBFS | 5,373 and 5,337 | 94.6% and 94.9% | the model's own takes, every packet known |
+| Set D, the sender's PC | 3,227 | 96.5% | held to the packets of the session's demo |
+| the same, the phrases the method trusts | 2,403 | 98.6% | 11 of 21 phrases |
+| Set D, the second PC | 3,843 | 87.8% | the same demo |
+| the same, the phrases the method trusts | 1,894 | 98.8% | 14 of 21 phrases |
+
+What it does not trust is steady tones and sweeps, whose sound fits many delays alike, and phrases the recording does not hold.
+
+**What it shows.**
+
+- **One capture phase holds through a take.** In each of nine recordings, of Sets B, C and D, 8 to 14 phrases give one phase by themselves, out of 11 to 16; chance would give about one. The phases differ from take to take: 74, 104, 184, 224, 314 and 324 (Set D's two), 464, 664 and 674 of 750 samples.
+- **The sizes of the later packets** are the sender model's on every take: 11 to 14% of 1 frame, 10 to 16% of 2, 58 to 67% of 3 and 9 to 12% of 4, over 141 to 1,859 packets a take.
+
+**What it does not settle: which phrases start early.** The queue does the right thing with the right packets: given a render's own packets, phrase ends included, a second render has the first one's kind of change at 71 of 71 changes over four seeds, with starts 2 to 4 ms off (measured on the model). But a phrase's end is fixed by when Steam closed it, about 0.4 s after the last sound, in silence, and a recording shows nothing there. With recovered packets and the hold's clock, the one number left, fitted on half of a take's changes and scored on the other half:
+
+| Take | Right with the recovered packets | Right in the mean of 12 random draws | Start error, recovered and random |
+| --- | ---: | ---: | --- |
+| model's take 1 | 13 of 18 | 14.6 | 85 and 74 ms |
+| model's take 2 | 14 of 17 | 13.5 | 34 and 87 ms |
+| the owner's speech | 14 of 18 | 14.3 | 102 and 88 ms |
+| Set D, the sender's PC | 12 of 15 | 8.3 | 93 and 189 ms |
+
+The recovered packets do better on two takes and no better on the other two. That is too little to put into the app's render, so it is not built.
+
+### 34. Other players' packets are the model's
+
+Measured 2026-12-22 (W3-31; `tests/demovoice/packet-stats.mjs`), on public match demos from demos.tf. Only the packets' numbers, sizes and ticks were read: no voice was decoded, and no name, SteamID, server or demo is kept here or anywhere in this repository.
+
+Of 40 demos tried, 36 were read and 12 had Steam voice: 21 speakers (one player in two demos counts twice) on 10 servers, 772 s of voice.
+
+| Frames in a later message | 1 | 2 | 3 | 4 | 5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| other players, 12,639 messages | 12.2% | 11.2% | 62.7% | 12.8% | 0.8% |
+| Set D's demo (finding 25) | 10% | 13% | 64% | 11% | |
+| the app's sender | 10.5% | 13.3% | 65.2% | 9.9% | 1.0% |
+
+- **The order of the sizes** is nearer the app's sender than chance. The measure is the share of runs of three messages that differ, 0 for the same and 1 for nothing in common. Against the sender's default clock it is 0.120. Against a clock with 20 ms capture packets it is 0.210, and for the same messages shuffled 0.306. The model against itself on other seeds gives 0.047, so the fit is close and not exact. Each of the 6 speakers with 300 messages or more is nearest to the default clock of the three tried.
+- **An opening** is 8 frames in 308 of 453 and 6 in 100. In Set D's demo it is 8 in 17 of 20.
+- **Two of the 13 speakers with 100 messages or more send faster**, a message every 3.3 ticks and not 3.7, with more messages of 1 and 2 frames. Why is not known. Another frame rate is a guess.
+- **Loss before the server:** 69 of 38,674 frames, 66 of them one speaker's (0.7% of that speaker's). This is loss on the talker's way to a real server. It says nothing of the way on to a listener.
+- **When a message came cannot be read from most of these demos:** for 10 of those 13 speakers every gap is an even number of ticks, and for 8 more than one gap in twenty is 0. The server wrote two ticks at a time (inferred).
+
 ## Model
 
 "The game" is what was read or measured. "The app today" is what the code on main runs on 2026-11-12, at cache
@@ -2102,6 +2159,7 @@ Six settings no recording of the game's output covers yet are predicted in advan
   - **Not read:** the surround paths; soundscape scripts packed inside maps; which map loads which script; whether anything sets `dsp_room` back to 0 between maps; five processor types that no preset on a voice's path uses; which Sound quality a fresh install picks.
   - **One place where the second read's text and its model differ:** a reflectivity of exactly 0.8, which the text puts in class 2 and the model in class 3 (W3-17's order).
 - **Network settings.** Read: how `net_fakeloss` draws (per packet, (N + 1)/101, twice per crossing with sockets for loopback), and so the share of voice messages Set C's settings removed (finding 8). Built (BC-1): on `steam` the control is the share of voice packets that never reach the listener, one message each. Open: how a real-world or one-way loss rate maps to it; how many messages a packet carries at a real server's update rates (BC-6); real internet loss, which was not recorded (Set D ran on a LAN with no loss). The jitter rate is calibrated at one setting (`net_fakejitter 50` with `net_fakelag 100`) and scaled linearly, a fit with no mechanism read (BC-4). *Corrected by BC-4a (2026-11-13): on Steam voice on the game's voice queue the jitter setting is now when messages arrive, by `net_fakelag`'s lists as read, with the lag taken as twice the jitter (finding 9); the fit stays on the other codecs. Open: how often each socket is looked at (chosen), whether the next packet leaves in the same look (inferred), one packet a tick on each crossing through sockets (inferred; Set C's photographs show 59 packets a second with lag on), a lag that changes (a spike, not built yet), and the private run of the build against the takes (the order's check ii). Block 2 of the run sheet would settle the first three.* *Added 2026-11-13: check (ii) is run (finding 9). The jitter take's sound is all present, as the rule gives; in the bursts the counts of skips agree and their size is about twice the model's, and in the noise the take has more skips than the model gives; no reading tried closes the two differences (finding 9, measured). Frame rates under 67 and a rate of exactly 66.67 are open too (finding 9).*
+  *Added 2026-12-22 (finding 34, measured): on public servers 69 of 38,674 voice frames were lost on the way to the server, 66 of them one speaker's. Loss on the way to a listener is still not recorded.*
 - **Loss on messages or on frames.** Read: a lost packet takes its whole message. Built (BC-1): the `steam` render and live chain lose whole messages, with the decoder's concealment, the 12-frame refusal and each played frame at its own time. Measured: Set C's noise parts follow the rule at `net_fakeloss` 5 and 15 (finding 8). Open: the combined take's extra silence (lag and jitter on); the `speech_loss10` take's level, 0.3 dB further from the render's since BC-1 for a reason not known (finding 8); finding 8's old per-frame event statistic, withdrawn as a yardstick; whether Steam's concealment is the bundled library's sample for sample; the engine's side of the refusal, seen in one log and by its effect in Set C, and whether the engine asks again for a refused message; a real server's packets. (Corrected 2026-11-11, BC-1: this item said the question was not settled and that the app drew loss per frame and did not model the refusal.) *Added 2026-11-13: the combined take's extra silence is the queue's, with about 1.4 points more from jitter (finding 8, closed by the order BC-4's check ii; measured on the model).*
 - **The Results tables** were made before W3-11a and before the rooms were known, and have not been made again (see "Results").
 
