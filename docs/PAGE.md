@@ -20,6 +20,11 @@ page. Several files chosen or dropped at once go to the batch (step 4).
 
 Which formats load depends on the browser. A new source renders by itself.
 
+**Try a sample** loads a tune of 9.6 s that the page makes itself (`sample-clip.js`): plucked strings with a bass and a
+drum, a pause of 1.2 s, and a sung line. It holds nothing of the game and is the same clip on every machine. Its peaks are at
+−12 dBFS (chosen), so the receiver's gain turns it up until about 5% of the render clips, and the pause lets Steam's
+gate close and open again (measured on the model). It does nothing while the microphone records or the batch runs.
+
 **A file's own rate.** A file is decoded at the sample rate its header gives, not at the sound device's, so the
 same file gives the same samples and the same render on any machine (`filerate.js`). The header is read for WAV
 (also RF64 and BW64), AIFF, FLAC, MP3, AAC, Ogg and MP4 or MOV. Opus always decodes at 48 kHz. An AAC stream whose
@@ -69,11 +74,16 @@ replaces one of the same source keeps the player's place, whether it plays, and 
 by itself; after the first render the player takes the focus, so Space plays.
 
 The line under the render says how long it took, the length and rate of the sound, the codec, and how many seconds
-the voice gate did not send. On the game's voice queue the sound can be a little longer than the file: a sound still in
+the voice gate did not send. When the gate sent nothing at all, the line says so in amber in place of "Rendered in":
+that the source is silent, or that it is too quiet for the gate, with its peak. On the game's voice queue the sound can be a little longer than the file: a sound still in
 the queue when the file ends plays out (W3-24), and the console says by how many milliseconds; a run-on over 10 s gets
 a second line that names the wait behind it. For a demo it gives the seconds with no voice packets, and for a recorded live session
 it says "Recorded live". A render is in the player as soon as it is made; the meter's numbers for it follow a moment
 later.
+
+**The small player.** While the player holds a sound and is scrolled out of view, a bar at the foot of the window
+plays, pauses and seeks it, gives the time, and switches what **Hear** plays. It drives the page's one player and has
+no sound of its own. While a render runs its time reads "Rendering…". It goes away when the player is in view again.
 
 **The game's voice queue.** On Steam voice with the codec on, a render plays the voice through the game's voice
 queue by default (**Phrase timing**, at the listener's frame rate and `voice_buffer_ms`; see "Settings"). The
@@ -87,8 +97,7 @@ the file's own, or the game's queue with the monitor's own switch on (below). Wh
 is marked as made with other settings, its line says which way it was made, and it does not render by itself,
 whatever its length; a changed setting or **Render** renders it. A take made on the queue has the queue's console
 line and the line beside **Hear**. What is not exact on the queue,
-the short pieces it cuts from a sound's first seconds among it, is listed in the README's "Accuracy" and in
-[ACCURACY.md](ACCURACY.md).
+the short pieces it cuts from a sound's first seconds among it, is listed in [ACCURACY.md](ACCURACY.md).
 
 **What a render runs again.** The page renders in one worker, which it keeps for its renders, its downloads, the
 meter and the real take's jobs. It sends the worker the source once. Each render leaves two of its stages there for
@@ -365,6 +374,35 @@ focused, + − 0 and the arrows move around, Z zooms to the selection and Esc cl
 The DC offset can be a codec's own. When DTX replaces a steady tone below about 60 Hz, libopus 1.1.x's comfort noise
 is nearly DC, and TF2 plays it as it is (measured; finding 18 of
 [tests/REFERENCE_2026.md](../tests/REFERENCE_2026.md)).
+
+## How loud to play it into the game
+
+Steam does not send what is too quiet, and the receiving game turns up and clips what is loud, so the level at which a
+sound reaches the microphone decides much of what others hear. **How loud to play it into the game** (under the player,
+`mic-level.js`) looks for the level where little of either happens.
+- It renders the source with its peaks at −3 to −24 dBFS in steps of 3 dB, and at its own level. The codec, the gate and
+  the gains are the page's. It leaves out the room, `volume`, loss and jitter.
+- A source longer than 32 s is judged on eight pieces of 4 s spread over it. A piece that falls on a spot over 20 dB
+  quieter than the loudest of its own eighth of the source is moved there (all chosen). On 15 private sources of 60 to 250 s,
+  three songs and a speech recording whole and cut, they gave the whole's level in 14 and a level 3 dB from it in the
+  other. At the level found the table's shares were up to 9 points from the whole's, 2 in the mean (measured on the
+  model).
+- The table gives for each level the share of the sound that clips, in the render or at the microphone, whichever is
+  larger, and the share that is not sent. The source's own pauses are in the second share at every level.
+- The level with the least of the two together is marked. Between levels within half a percent of it the loudest is taken
+  (chosen).
+- When no level gets anything through the gate the page says so and gives none. A tone at 17 kHz is one: the codec does not
+  carry it.
+- **Load it at this level** makes the levelled sound the source and renders it. **Download it for the mic (WAV)** saves
+  it: one channel, 16 bits, at the source's rate.
+
+One peak sets the level. In a sound with a bump far louder than the rest, or with one talker much quieter than another, no
+level gets the quiet part through, and the table shows it as not sent.
+
+The level is the one Steam gets. A volume slider, a microphone boost or a mixer on the way moves it, and the page cannot
+see them. Clipping and silence are all it weighs: which level sounds best is for the ear, and no recording of the game was made
+to test the advice. A changed setting that would move the counts clears the result. A demo's voice has been through voice chat already, so the
+tool declines it.
 
 ## Checking against your own take
 

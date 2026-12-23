@@ -628,7 +628,9 @@ function presentRender({ samples, sampleRate, blob, realOpus, codecInfo, stats, 
     });
   } else updateReferenceReport();
   state.lastRenderStatus = made.live ? liveStatus(samples, sampleRate, made.codecName) : renderedStatus(samples, sampleRate, took, made.codecName, codecInfo);
-  setRenderStatus(state.lastRenderStatus);
+  if (!made.live && nothingSent(codecInfo)) state.lastRenderStatus = nothingSentText(source, made.captureChannel);
+  state.lastRenderKind = !made.live && nothingSent(codecInfo) ? 'warn' : '';
+  setRenderStatus(state.lastRenderStatus, state.lastRenderKind);
   // A render waiting for these settings is not needed now (a recorded live
   // session arrives with its render); one for others is kept or marked.
   reconcileRender();
@@ -717,7 +719,18 @@ const secondsText = (s) => `${s.toFixed(1)} s`;
 // codec control's own words (so vaudio_miles and Fullband Opus keep "not in
 // TF2" and "not in the game"), the last part only when the gate held frames.
 // A demo's frames with no packet are not only the gate's (a key released
-// counts too): "N s with no voice packets".
+// counts too): "N s with no voice packets". A source of which the gate sent
+// nothing says that in place of all this: its render is silence (W4-02).
+const nothingSent = (codecInfo) => !!codecInfo && codecInfo.backend !== 'demo' && codecInfo.frames > 0 && codecInfo.gatedFrames >= codecInfo.frames;
+// `channel`: the channel the render took from a stereo source, which is what
+// the gate heard.
+// What the game's microphone gets of a source, in words.
+const heardPart = (source, channel) => (captureSource(source, channel) !== source ? `the ${channel} channel, which the game's microphone gets,` : 'the source');
+function nothingSentText(source, channel) {
+  const peak = TF2MicLevel.peakDbfs(captureSource(source, channel).getChannelData(0)), part = heardPart(source, channel);
+  if (peak === -Infinity) return `Nothing was sent: ${part} is silent, so there is nothing to hear.`;
+  return `Nothing was sent: what the codec can carry of ${part} is too quiet for the voice gate, so the game would play silence. Its peak is ${peak.toFixed(1)} dBFS. “How loud to play it into the game”, below, looks for a level that gets through.`;
+}
 function renderedStatus(samples, sampleRate, took, codecName, codecInfo) {
   const frame = (codecInfo && codecInfo.frameMs) || 20;
   const unsent = codecInfo && codecInfo.gatedFrames > 0 ? (codecInfo.gatedFrames * frame / 1000).toFixed(2) : null;
@@ -987,7 +1000,7 @@ function updateStale() {
   // since: its own line says how it was made (W3-02d-1).
   const held = stale && liveTakeHeld() ? liveHeldText() : null;
   if (stale) setRenderStatus(held ? `${state.lastRenderStatus} · ${held}` : STALE_TEXT, 'stale');
-  else if (was && els.renderStatus && els.renderStatus.classList.contains('stale')) setRenderStatus(state.lastRenderStatus || '');
+  else if (was && els.renderStatus && els.renderStatus.classList.contains('stale')) setRenderStatus(state.lastRenderStatus || '', state.lastRenderKind || '');
 }
 
 async function runRender({ button, fromKept = false }) {
@@ -1052,7 +1065,7 @@ async function runRender({ button, fromKept = false }) {
     // The first render of a source comes into view; one the button started
     // takes the focus.
     const first = state.renderedSource !== source;
-    presentRender(result, took, codecKey, { source, key, sender, codecName, reveal: first ? 'scroll' : button ? 'focus' : null });
+    presentRender(result, took, codecKey, { source, key, sender, codecName, captureChannel: opts.captureChannel, reveal: first ? 'scroll' : button ? 'focus' : null });
   } catch (e) {
     superseded = !!renderAfter || dropRunning;
     if (state.decodedSource !== source) {
@@ -1071,7 +1084,7 @@ async function runRender({ button, fromKept = false }) {
         state.cancelledKey = key;
         state.cancelledSource = source;
       }
-      else if (dropRunning) setRenderStatus(state.lastRenderStatus || '');
+      else if (dropRunning) setRenderStatus(state.lastRenderStatus || '', state.lastRenderKind || '');
     } else {
       console.error(e);
       logLine(`render failed: ${e.message}`, 'err');
@@ -1135,6 +1148,7 @@ function updateAbButtons() {
     button.classList.toggle('active', state.abMode === mode);
   }
   if (els.abToggle && canHear() && els.abToggle.textContent !== AB_LABELS[state.abMode]) els.abToggle.textContent = AB_LABELS[state.abMode];
+  document.dispatchEvent(new Event('tf2:hear'));
 }
 function setAbMode(mode) {
   if (!canHear() || (mode === 'real' && !(state.realTake && els.audioReal))) return;

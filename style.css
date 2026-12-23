@@ -112,7 +112,7 @@ button:focus-visible, .button:focus-visible, select:focus-visible, input:focus-v
 }
 
 /* Mic record button states; Live has Record's plain style (W4-01a) */
-#mic, #live-toggle { flex-grow: 0; background: var(--btn-bg); }
+#mic, #live-toggle, #sample { flex-grow: 0; background: var(--btn-bg); }
 #mic.recording {
   background: linear-gradient(to bottom, #d04007 5%, #692204 95%);
   animation: rec-pulse 1.2s ease-in-out infinite;
@@ -241,12 +241,33 @@ select { cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow
 /* The render's status, under the player (W4-01a) */
 .render-status { margin: 8px 0 0; min-height: 1.4em; font-size: 12.5px; line-height: 1.45; color: #9ae66e; }
 .render-status.error { color: #ff7777; }
-.render-status.stale { color: var(--amber); }
+.render-status.stale, .render-status.warn { color: var(--amber); }
 /* A render made with other settings than the controls hold, dimmed */
 .viz-container.stale, .viz-legend.stale, .meter.stale { opacity: 0.45; }
 .format-select { width: auto; flex: 0 0 auto; padding: 11px 8px; }
 .demo-speaker { width: auto; flex: 0 1 16em; min-width: 0; padding: 11px 8px; }
 .button-quiet { flex-grow: 0; background: var(--btn-bg); }
+
+/* The small player at the foot of the window (W4-02) */
+.mini-player {
+  position: fixed; z-index: 20; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: min(640px, calc(100vw - 20px)); padding: 8px 10px;
+  background: #11161d; border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+.mini-player[hidden] { display: none; }
+.mini-player button { flex: 0 0 auto; padding: 9px 12px; font-size: 13px; }
+#mini-play { width: 44px; padding: 9px 0; }
+#mini-hear { min-width: 122px; background: var(--btn-bg); }
+#mini-seek { flex: 1 1 60px; min-width: 0; width: auto; margin: 0; padding: 0; accent-color: var(--lime); }
+.mini-time { flex: 0 0 auto; min-width: 78px; text-align: center; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+body.has-mini-player { padding-bottom: 72px; }
+
+/* How loud to play it into the game (W4-02) */
+.mic-level-table { border-collapse: collapse; margin: 8px 0 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mic-level-table th, .mic-level-table td { padding: 4px 16px 4px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid #26303a; font-weight: normal; color: #c9d6e2; }
+.mic-level-table th:first-child { text-align: left; }
+.mic-level-table thead th { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.mic-level-table .pick th, .mic-level-table .pick td { color: #fff; font-weight: bold; border-bottom-color: var(--lime); }
 
 /* Meter: the table scrolls sideways in a box of its own (W4-01c) */
 .meter { margin-top: 10px; }

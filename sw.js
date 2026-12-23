@@ -26,7 +26,7 @@
  */
 
 const CACHE_PREFIX = 'tf2ve-';
-const CACHE = `${CACHE_PREFIX}v59`;
+const CACHE = `${CACHE_PREFIX}v60`;
 const ASSETS = [
   './',
   './index.html',
@@ -72,6 +72,8 @@ const ASSETS = [
   './video.js',
   './filerate.js',
   './demo.js',
+  './sample-clip.js',
+  './mic-level.js',
   './live.js',
   './live-worker.js',
   './live-worklet.js',
@@ -85,6 +87,7 @@ const ASSETS = [
   './app/realtake.js',
   './app/visualizer.js',
   './app/netgraph.js',
+  './app/listen.js',
   './app/boot.js',
   './batch.js',
   './favicon.ico',
