@@ -34,7 +34,8 @@
       "note": "volume 0.11 and voice_scale 0.77 are inferred from the recording (REFERENCE finding 15), not read off that PC. Until 2026-11-12 this row ran at volume 0.077, the value first fitted to its levels." },
 
     { "name": "river_artifact", "set": "E", "take": ["artifact_real.wav"],
-      "source": "river_clip_unmodified.wav", "settings": { "volume": 0.15 } },
+      "source": "Joni Mitchell - River.mp3", "settings": { "volume": 0.15 },
+      "note": "The whole song was playing when this was recorded (the owner, 2026-12-23; REFERENCE finding 17). Until then this row's source was the 8 s clip river_clip_unmodified.wav." },
 
     { "name": "lowtone_default", "set": "F", "take": ["default.flac"],
       "source": "tests/testsignal/tf2_voice_lowtone_v1.wav", "settings": { "volume": 0.15 } },

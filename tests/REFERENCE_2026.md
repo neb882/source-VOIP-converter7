@@ -74,7 +74,7 @@ Six sets of recordings were made on private servers, playing files into TF2's mi
 - **Set B**: a calibrated test signal recorded under four settings, plus the owner's own speech, all with `voice_loopback 1`. All are lossless FLAC.
 - **Set C**: a one-minute network test signal recorded under simulated packet loss and jitter, plus the owner's speech under loss. All are lossless FLAC.
 - **Set D**: the test signal sent from one PC to a dedicated server with SourceTV. The set has three parts: the demo, holding Steam's own voice packets; the sender's loopback output; and the output of a second account on a second PC.
-- **Set E**: an 8 s music clip recorded with `voice_loopback 1`, with the app's render of the same clip.
+- **Set E**: an 8 s music clip recorded with `voice_loopback 1`, with the app's render of the same clip. *Corrected 2026-12-23: the game was played the whole song, and the recording was cut from that (the owner).*
 - **Set F**: a low-tone test signal recorded with `voice_loopback 1`, at default settings and with `voice_maxgain 1`.
 
 Set B identified the receiver law, and Set A and the speech take validate it. Set C measured what loss and jitter do to the voice. Set D separates the sender from the receiver: its packets show exactly what Steam's encoder sent, and the recordings show what the game made of them.
@@ -218,6 +218,8 @@ The owner heard a deep whooshing noise in TF2 right after a sung phrase ends, an
 | artifact_simulated.wav | the app's render (Steam profile) | 48 kHz mono, 13.9 s | `30f7c39690edb82a78f64706d34b4fb819be7b4a1bbeecd89ad43d4359be485c` |
 
 The recording and the render were aligned to the source's left channel by cross-correlation (see finding 17).
+
+**Corrected 2026-12-23.** The source clip is not what the game was played. The whole song was playing in the game, and the recording was cut out afterwards (the owner, asked after the timing below had pointed to it). What the codec heard before the passage changes how it codes the passage (finding 17, the paragraph added that day), so the recording is to be compared with a render of the song from its start. The accuracy suite's row does so since that day.
 
 ### Set F: low tones
 
@@ -1298,6 +1300,22 @@ Spectral flatness from 70 to 700 Hz measures it (0 = tonal, 1 = noise):
 | the same without DTX | 0.12 | 0.03 |
 
 The artifact is the codec's own DTX (finding 13) acting on music, and the model reproduces it. It is part of the sound and stays in the model.
+
+**Added 2026-12-23: what played before the passage sets when the whoosh starts** (measured once, by one reader). The recording has two whooshes with a short return of the piano between them. The piano counts as present where 60 ms of the sound, from 70 Hz to 2.5 kHz, correlates with the source at 0.6 or more. Times are on the source clip's clock. The model was rendered on the game's voice queue at different seeds:
+
+| Sound | First whoosh starts | Piano returns for | Renders in which it returns |
+| --- | --- | --- | ---: |
+| the recording | 4.93 s | 0.17 s | |
+| render of the short clip | 4.83 s [4.72 to 4.86] | 0.25 s [0.19 to 0.31] | 40 of 40 |
+| the same, 12 dB quieter | 4.84 s [4.77 to 4.86] | 0.21 s [0.17 to 0.26] | 40 of 40 |
+| render of the song from its start | 4.90 s [4.85 to 4.94] | 0.19 s [0.15 to 0.24] | 57 of 60 |
+
+Figures are medians, with the range that holds 95% of the renders in which the piano returns.
+
+- **The short clip never starts its whoosh as late as the recording.** None of 200 further renders of it did. Of the 60 renders of the song, 20 are within about one frame of the recording on both figures.
+- **The owner then said that the whole song had been playing.** The model has this passage right, and the short clip was the wrong source for it.
+- **In 3 of the 60 the piano does not return** and the two whooshes are one. The page's own seed gives such a render on this song.
+- **The tone differs by chance.** The mean difference over eight bands from 20 Hz to 2.5 kHz, in both whooshes, is 2.0 dB between the recording and a render of the clip, and 2.1 dB between two renders of it (medians).
 
 ### 18. Comfort noise for a steady tone below ~60 Hz is nearly DC
 

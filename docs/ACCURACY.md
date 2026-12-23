@@ -204,7 +204,7 @@ How to read each column:
 | `speech_loss10` (random) | C | 10 | 24 | 1.705 to 2.349 | 0 | 22 | −86 [−103 to −14] | 0.72 [0.70 to 0.72] | 7.14 [5.66 to 7.96] / 27.2 [23.6 to 31.1] | 0.394 [0.217 to 0.563] | −0.9 dB at 3 to 5 kHz | 0.9 / 0.9 | +0.1 [−0.0 to +0.4] |
 | `sender_A` | D | 17 | 26 | 1.560 to 2.208 | 1 | 25 | +1 [−3 to +5] | 0.86 [0.84 to 0.89] | 0.80 [0.10 to 1.10] / 9.5 [0.4 to 11.2] | 0.917 [0.861 to 0.998] | +2.1 dB at 11 to 12 kHz | 7.6 / 9.0 | +0.0 [+0.0 to +0.1] |
 | `listener_B` | D | 17 | 24 | 4.788 to 5.197 | 0 | 22 | +1 [−10 to +7] | 0.88 [0.86 to 0.89] | 0.42 [0.37 to 0.47] / 2.5 [2.1 to 2.9] | 0.957 [0.945 to 0.968] | +2.3 dB at 11 to 12 kHz | 1.2 / 1.8 | +0.4 [+0.4 to +0.5] |
-| `river_artifact` | E | 1 | 2 | −0.579 to −0.576 | 0 | 0 | +0 [−383 to +5] | 0.88 [0.84 to 0.91] | 0.24 [0.14 to 0.40] / 0.8 [0.3 to 1.2] | 0.987 [0.977 to 0.994] | +0.6 dB at 80 to 120 Hz | 12.9 / 14.9 | −0.0 [−0.1 to +0.0] |
+| `river_artifact` | E | 1 | 1 | −78.544 | 0 | 0 | −6 [−20 to +7] | 0.91 [0.89 to 0.94] | 0.18 [0.15 to 0.60] / 0.6 [0.5 to 2.2] | 0.991 [0.967 to 0.998] | +0.3 dB at 10 to 11 kHz | 12.9 / 15.0 | +0.0 [−0.0 to +0.1] |
 | `lowtone_default` | F | 19 | 25 | 1.634 to 2.116 | 2 | 23 | −4 [−314 to +60] | 0.81 [0.77 to 0.86] | 3.82 [3.43 to 4.44] / 29.0 [17.3 to 29.7] | 0.811 [0.736 to 0.840] | −1.5 dB at 120 to 200 Hz | 14.1 / 16.4 | −0.8 [−1.1 to +0.1] |
 | `lowtone_maxgain_1` | F | 19 | 19 | 3.628 to 3.705 | 1 | 17 | +25 [−40 to +2331] | 0.81 [0.78 to 0.83] | 4.37 [3.51 to 5.87] / 12.9 [10.5 to 18.1] | 0.501 [0.464 to 0.637] | −10.6 dB at 11 to 12 kHz | 0.7 / 0.7 | −2.3 [−3.0 to −0.2] |
 | `music_river` | A | 1 | 3 | −51.930 to −51.920 | 0 | 2 | +2 [−0 to +3] | 0.95 [0.94 to 0.95] | 0.11 [0.08 to 0.25] / 0.6 [0.5 to 2.5] | 0.992 [0.961 to 0.995] | −0.2 dB at 3 to 5 kHz | 13.7 / 16.2 | +0.1 [+0.0 to +0.1] |
@@ -220,9 +220,11 @@ How to read each column:
 
 So the default seed is not the best draw on every take, nor the worst. The model against itself gives a floor for these figures. AC-02's builder took a take that is the suite's own render at the default seed and measured it at three other seeds: it read 0.27 to 0.80 dB on the network test signal (measured). A take cannot be expected to read under the spread of the model's own draws.
 
-The clock column's median is within 5 ppm of 0 on every take without random loss but `lowtone_maxgain_1` (+25). Single draws read far off on some takes: −157 to −383 ppm on `take1_default`, `take2_voice_scale_0.5` and `river_artifact`, and +2331 on `lowtone_maxgain_1`. On those draws the line-up fits a clock to that draw's skips (inferred).
+The clock column's median is within 6 ppm of 0 on every take without random loss but `lowtone_maxgain_1` (+25). Single draws read far off on some takes: −157 and −202 ppm on `take1_default` and `take2_voice_scale_0.5`, and +2331 on `lowtone_maxgain_1`. On those draws the line-up fits a clock to that draw's skips (inferred).
 
 *Note 2026-11-14 (AC-03, cache v52): the line-up no longer takes the test signal's sync beeps for one another. On four rows of the table the first pieces now sit at their neighbours' delay: `take3_voice_avggain_0.25`, `listener_B`, `lowtone_maxgain_1` and `net_loss5`. Those four rows were measured again over nine seeds on the merged suite (`f79a519`; private run, measured) and replaced; the other fourteen are as before. `take3_voice_avggain_0.25`'s level read 1.09 (0.50 to 2.03) before. The table below, of one draw on each timing, was measured before AC-03 and is left as it was.*
+
+*2026-12-23, `river_artifact` (measured, private run, nine seeds).* The row's source is now the whole song, which was playing when the take was recorded (the owner; finding 17). It was the 8 s clip, and on the same code that day the clip gave an alignment r of 0.88 [0.83 to 0.93], a level difference of 0.24 [0.15 to 0.33] dB and a level r of 0.986 [0.981 to 0.997]. The medians are a little better with the song. The ranges overlap, so these columns alone do not tell the two apart; the timing in finding 17 does. The tables below are as they were run, with the clip.
 
 ### Against the file's own timing (2026-11-14)
 
