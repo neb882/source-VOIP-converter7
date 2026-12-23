@@ -1,6 +1,6 @@
 # W3-30: Steam's packets read out of a recording, as built
 
-**Status 2026-12-22: built on `claude/magical-davinci-sl3x0c`; not merged.** The figures are in finding 33 of
+**Status 2026-12-23: built on `claude/magical-davinci-sl3x0c`, reviewed and merged (cache v60).** The figures are in finding 33 of
 `tests/REFERENCE_2026.md`. The recordings used are private.
 
 ## What was built

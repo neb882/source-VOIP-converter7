@@ -1,6 +1,6 @@
 # W3-31: packet counts from other players' demos, as built
 
-**Status 2026-12-22: built on `claude/magical-davinci-sl3x0c`; not merged.** The figures are in finding 34 of
+**Status 2026-12-23: built on `claude/magical-davinci-sl3x0c`, reviewed and merged (cache v60).** The figures are in finding 34 of
 `tests/REFERENCE_2026.md`.
 
 `tests/demovoice/packet-stats.mjs` counts; `tests/demo.verify.mjs` tests it on demos with known messages.

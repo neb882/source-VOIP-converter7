@@ -1,6 +1,6 @@
 # W4-02: the page's first minute, as built
 
-**Status 2026-12-22: built on `claude/magical-davinci-sl3x0c`; not merged.** What each tool does is in
+**Status 2026-12-23: built on `claude/magical-davinci-sl3x0c`, reviewed and merged (cache v60).** What each tool does is in
 [PAGE.md](../PAGE.md).
 
 | Part | Files | Test |

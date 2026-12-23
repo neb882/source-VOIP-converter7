@@ -1,6 +1,6 @@
 # W3-31: packet counts from other players' demos
 
-**Status 2026-12-22: in flight** on branch claude/magical-davinci-sl3x0c. Report: docs/reports/W3-31-packet-counts.md.
+**Status 2026-12-23: built and merged (cache v60).** Report: docs/reports/W3-31-packet-counts.md.
 
 **Kind:** a tool, its tests and a finding. No file the site loads changes and no render moves.
 **Asked by:** the owner, 2026-12-22, with W3-30.

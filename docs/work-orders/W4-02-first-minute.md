@@ -1,6 +1,6 @@
 # W4-02: the page's first minute
 
-**Status 2026-12-22: in flight** on branch claude/magical-davinci-sl3x0c. Report: docs/reports/W4-02-first-minute.md.
+**Status 2026-12-23: built and merged (cache v60).** Report: docs/reports/W4-02-first-minute.md.
 
 **Kind:** the page. No engine file changes and no render moves. The site's cache number rises at the merge.
 **Asked by:** the owner, 2026-12-22 ("Do whatever you think is best"), after asking whether the page needs a visual

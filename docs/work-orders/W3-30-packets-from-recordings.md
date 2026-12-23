@@ -1,6 +1,6 @@
 # W3-30: Steam's packets read out of a recording
 
-**Status 2026-12-22: in flight** on branch claude/magical-davinci-sl3x0c. Report: docs/reports/W3-30-packets-from-recordings.md.
+**Status 2026-12-23: built and merged (cache v60).** Report: docs/reports/W3-30-packets-from-recordings.md.
 
 **Kind:** a tool, its suite and a finding. No file the site loads changes and no render moves.
 **Asked by:** the owner, 2026-12-22 ("Do whatever you think is best"), after the orchestrator proposed it.
